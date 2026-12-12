@@ -230,7 +230,10 @@ const BottomProduct: FC<BottomProductProps> = ({
         {/* ── Contenido scrollable ──────────────────────────── */}
         <div
           style={{ flex: 1, overflowY: "auto", padding: "4px 20px 0", display: "flex", flexDirection: "column", gap: 20 }}
-          onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 50)}
+          onScroll={(e) => {
+            const top = e.currentTarget.scrollTop;
+            setScrolled(prev => prev ? top > 20 : top > 80);
+          }}
         >
 
           {/* Identidad */}
