@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import ProductHero, { HERO_H, SIZE_SCALE } from "@/components/menu/ProductHero";
+import ProductHero, { SIZE_SCALE, heroHeightFor } from "@/components/menu/ProductHero";
 import { BgFraming, CupAdjust, DEFAULT_CUP } from "@/lib/menu-items";
 import type { SizeId } from "@/data/menu";
 
@@ -10,11 +10,16 @@ const T = {
   blueBorder: "#BFDBFE", rose: "#CD576A", roseBg: "#FFF1F2", olive: "#79874C",
 };
 
-const WIDTHS = [
-  { label: "iPhone SE", w: 375 },
-  { label: "iPhone 17", w: 402 },
-  { label: "Pro Max", w: 440 },
+// Alto visible aproximado en Safari (con barras del navegador). Es estimado:
+// varía según la versión de iOS y si la barra está expandida.
+const DEVICES = [
+  { label: "iPhone SE", w: 375, h: 548 },
+  { label: "iPhone 17", w: 402, h: 740 },
+  { label: "Pro Max", w: 440, h: 830 },
 ];
+const PREVIEW_MAX_H = 640; // la vista previa se escala para caber en pantalla
+const FOOTER_H = 103;      // botón "Añadir al carrito" del bottom sheet
+const HANDLE_H = 24;       // barrita del drawer
 
 const SIZES: { id: SizeId; label: string; oz: number }[] = [
   { id: "mediano", label: "MEDIANO", oz: 16 },
@@ -22,7 +27,7 @@ const SIZES: { id: SizeId; label: string; oz: number }[] = [
   { id: "pandi", label: "PANDI", oz: 24 },
 ];
 
-export interface SampleCup { label: string; name: string; category: string; src: string }
+export interface SampleCup { label: string; name: string; category: string; src: string; description?: string }
 
 interface Props {
   bgUrl: string;
@@ -41,7 +46,7 @@ export default function TemplateEditor({ bgUrl, initialFraming, initialCup, samp
   const [y, setY] = useState(initialFraming?.y ?? 50);
   const [zoom, setZoom] = useState(initialFraming?.zoom ?? 1);
   const [cup, setCup] = useState<CupAdjust>(initialCup);
-  const [width, setWidth] = useState(402);
+  const [deviceIdx, setDeviceIdx] = useState(1);
   const [sampleIdx, setSampleIdx] = useState(0);
   const [size, setSize] = useState<SizeId>("mediano");
   const [saving, setSaving] = useState(false);
@@ -54,6 +59,10 @@ export default function TemplateEditor({ bgUrl, initialFraming, initialCup, samp
     img.src = bgUrl;
   }, [bgUrl]);
 
+  const device = DEVICES[deviceIdx];
+  const width = device.w;
+  const heroH = heroHeightFor(device.h);
+  const previewScale = Math.min(1, PREVIEW_MAX_H / device.h);
   const framing: BgFraming | null = aspect ? { x, y, zoom, aspect } : null;
   const sample = samples[sampleIdx];
 
@@ -64,12 +73,13 @@ export default function TemplateEditor({ bgUrl, initialFraming, initialCup, samp
 
   function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
     if (!drag.current || !aspect) return;
-    const coverW = Math.max(width, HERO_H * aspect) * zoom;
+    const coverW = Math.max(width, heroH * aspect) * zoom;
     const coverH = coverW / aspect;
     const overX = coverW - width;
-    const overY = coverH - HERO_H;
-    const dx = e.clientX - drag.current.px;
-    const dy = e.clientY - drag.current.py;
+    const overY = coverH - heroH;
+    // La vista previa puede estar escalada: convertir a px reales del celular
+    const dx = (e.clientX - drag.current.px) / previewScale;
+    const dy = (e.clientY - drag.current.py) / previewScale;
     // Arrastrar a la derecha mueve la foto a la derecha → el punto de encuadre va a la izquierda
     if (overX > 1) setX(clamp(drag.current.x - (dx / overX) * 100, 0, 100));
     if (overY > 1) setY(clamp(drag.current.y - (dy / overY) * 100, 0, 100));
@@ -119,15 +129,19 @@ export default function TemplateEditor({ bgUrl, initialFraming, initialCup, samp
           {/* ── Vista previa: igual que el bottom sheet ── */}
           <div style={{ flex: "1 1 360px", minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
             <div style={{ display: "flex", gap: 6 }}>
-              {WIDTHS.map((o) => (
-                <button key={o.w} onClick={() => setWidth(o.w)} style={chip(width === o.w)}>{o.label}</button>
+              {DEVICES.map((d, i) => (
+                <button key={d.label} onClick={() => setDeviceIdx(i)} style={chip(deviceIdx === i)}>{d.label}</button>
               ))}
             </div>
             <div style={{ maxWidth: "100%", overflowX: "auto" }}>
               <div style={{
-                width, borderRadius: 28, overflow: "hidden", border: `8px solid #0F172A`,
-                background: T.white, boxSizing: "content-box",
+                width, height: device.h, borderRadius: 28, overflow: "hidden", border: `8px solid #0F172A`,
+                background: T.white, boxSizing: "content-box", position: "relative",
+                zoom: previewScale,
               }}>
+                <div style={{ height: HANDLE_H, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                  <div style={{ width: 100, height: 6, borderRadius: 3, background: "#FDECEA" }} />
+                </div>
                 <div
                   onPointerDown={onPointerDown}
                   onPointerMove={onPointerMove}
@@ -142,42 +156,68 @@ export default function TemplateEditor({ bgUrl, initialFraming, initialCup, samp
                     cupAlt={sample?.name}
                     sizeScale={SIZE_SCALE[size]}
                     cup={cup}
+                    height={heroH}
                   />
                   <div style={{
-                    position: "absolute", top: 17, right: 16, width: 36, height: 36, borderRadius: "50%",
+                    position: "absolute", top: 17 - HANDLE_H, right: 16, width: 36, height: 36, borderRadius: "50%",
                     background: "rgba(255,255,255,0.9)", boxShadow: "0 2px 8px rgba(0,0,0,0.12)",
                     display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, color: T.text,
                     pointerEvents: "none",
                   }}>✕</div>
                 </div>
-                {/* Contexto del bottom sheet (no editable) */}
-                <div style={{ padding: "16px 20px 20px", display: "flex", flexDirection: "column", gap: 10, pointerEvents: "none" }}>
-                  <span style={{
-                    alignSelf: "flex-start", fontSize: 11, fontWeight: 600, color: T.rose, background: T.roseBg,
-                    border: "1px solid #FECDD3", padding: "2px 10px", borderRadius: 100,
-                  }}>{sample?.category ?? "Categoría"}</span>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end" }}>
-                    <span style={{ fontSize: 24, fontWeight: 700, color: T.text, letterSpacing: "-0.03em" }}>{sample?.name ?? "Bebida"}</span>
-                    <span style={{ fontSize: 22, fontWeight: 800, color: T.olive }}>$70</span>
+                {/* Contexto del bottom sheet (mismo layout que BottomProduct) */}
+                <div style={{ padding: "16px 20px 0", display: "flex", flexDirection: "column", gap: 20, pointerEvents: "none" }}>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                    <span style={{
+                      alignSelf: "flex-start", fontSize: 11, fontWeight: 600, color: T.rose, background: T.roseBg,
+                      border: "1px solid #FECDD3", padding: "2px 10px", borderRadius: 100,
+                    }}>{sample?.category ?? "Categoría"}</span>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 12 }}>
+                      <span style={{ fontSize: 24, fontWeight: 700, color: T.text, letterSpacing: "-0.03em", lineHeight: 1.15 }}>{sample?.name ?? "Bebida"}</span>
+                      <span style={{ fontSize: 22, fontWeight: 800, color: T.olive, lineHeight: 1 }}>$70</span>
+                    </div>
+                    {sample?.description && (
+                      <p style={{ margin: 0, fontSize: 13, color: T.muted, lineHeight: 1.6 }}>{sample.description}</p>
+                    )}
                   </div>
-                  <div style={{ display: "flex", gap: 8, pointerEvents: "auto" }}>
-                    {SIZES.map((s) => {
-                      const active = s.id === size;
-                      return (
-                        <button key={s.id} onClick={() => setSize(s.id)} style={{
-                          flex: 1, padding: "10px 4px", borderRadius: 14, cursor: "pointer",
-                          border: active ? `2px solid ${T.rose}` : `1.5px solid ${T.border}`,
-                          background: active ? T.roseBg : T.white,
-                          fontSize: 11, fontWeight: 700, color: active ? T.rose : T.muted,
-                        }}>{s.label}<br /><span style={{ fontWeight: 500, fontSize: 10 }}>{s.oz}oz</span></button>
-                      );
-                    })}
+                  <div>
+                    <p style={{ margin: "0 0 10px", fontSize: 11, fontWeight: 700, color: T.mutedLight, letterSpacing: "0.08em" }}>TAMAÑO</p>
+                    <div style={{ display: "flex", gap: 8, pointerEvents: "auto" }}>
+                      {SIZES.map((s) => {
+                        const active = s.id === size;
+                        return (
+                          <button key={s.id} onClick={() => setSize(s.id)} style={{
+                            flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 3,
+                            padding: "12px 6px", borderRadius: 14, cursor: "pointer",
+                            border: active ? `2px solid ${T.rose}` : `1.5px solid ${T.border}`,
+                            background: active ? T.roseBg : T.white, fontFamily: "inherit",
+                          }}>
+                            <span style={{ fontSize: 11, fontWeight: 700, color: active ? T.rose : T.muted }}>{s.label}</span>
+                            <span style={{ fontSize: 10, fontWeight: 500, color: active ? T.rose : T.mutedLight }}>{s.oz}oz</span>
+                            <span style={{ fontSize: 18, fontWeight: 800, color: active ? T.rose : T.text }}>$—</span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
+                </div>
+                {/* Botón fijo de añadir, igual que en el bottom sheet */}
+                <div style={{
+                  position: "absolute", left: 0, right: 0, bottom: 0, height: FOOTER_H, boxSizing: "border-box",
+                  padding: "14px 20px 32px", borderTop: `1px solid ${T.border}`, background: T.white, pointerEvents: "none",
+                }}>
+                  <div style={{
+                    height: 56, borderRadius: 16, background: T.rose, color: "#fff", fontSize: 16, fontWeight: 700,
+                    display: "flex", alignItems: "center", padding: "0 24px",
+                  }}>Añadir al carrito</div>
                 </div>
               </div>
             </div>
             <p style={{ margin: 0, fontSize: 11, color: T.mutedLight }}>
               Arrastra la foto para moverla · toca un tamaño para ver el vaso crecer
+            </p>
+            <p style={{ margin: 0, fontSize: 11, color: T.mutedLight, textAlign: "center", maxWidth: 380 }}>
+              Pantalla de {device.label} en Safari (alto aproximado): la foto mide {heroH}px.
             </p>
           </div>
 

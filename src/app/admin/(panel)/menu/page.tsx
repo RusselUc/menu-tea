@@ -450,6 +450,7 @@ export default function MenuPage() {
                 name: it.name,
                 category: CATEGORY_LABELS[cat] ?? cat,
                 src: url,
+                description: it.descriptions?.[cat],
               }))
           )}
           onClose={() => setShowTemplate(false)}

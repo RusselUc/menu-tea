@@ -4,9 +4,19 @@ import type { CSSProperties, ReactNode, Ref } from "react";
 import type { BgFraming, CupAdjust } from "@/lib/menu-items";
 import type { SizeId } from "@/data/menu";
 
-// Alto fijo: el fondo es una escena armada (mesa/escenario) y achicarlo
-// según la pantalla la recortaba.
-export const HERO_H = 360;
+// El hero se adapta al alto de pantalla: máximo 360px, pero deja ~450px
+// para nombre, descripción, tamaños y el botón de añadir, así los tamaños se
+// ven sin scroll en iPhone. Qué parte del escenario queda a la vista lo decide
+// el encuadre de la plantilla del admin.
+export const HERO_MAX = 360;
+export const HERO_MIN = 200;
+export const HERO_RESERVED = 450;
+export const HERO_H = `clamp(${HERO_MIN}px, calc(100dvh - ${HERO_RESERVED}px), ${HERO_MAX}px)`;
+
+/** Alto del hero para un viewport dado (mismo cálculo que HERO_H, para el editor). */
+export function heroHeightFor(viewportH: number) {
+  return Math.min(HERO_MAX, Math.max(HERO_MIN, viewportH - HERO_RESERVED));
+}
 
 export const SIZE_SCALE: Record<SizeId, number> = {
   mediano: 0.72,
@@ -16,19 +26,19 @@ export const SIZE_SCALE: Record<SizeId, number> = {
 
 /**
  * Posiciona el fondo según el encuadre guardado en el admin.
- * Usa unidades de contenedor (cqw) para que el mismo encuadre funcione en
- * cualquier ancho de pantalla: el fondo siempre cubre el hero y el punto
+ * Usa unidades de contenedor (cqw/cqh) para que el mismo encuadre funcione
+ * con cualquier ancho y alto de hero: el fondo siempre lo cubre y el punto
  * x/y se comporta igual que object-position, con zoom extra.
  */
-export function framedBgStyle(f: BgFraming, heightPx: number): CSSProperties {
-  const coverW = `max(100cqw, ${heightPx * f.aspect}px)`;
+export function framedBgStyle(f: BgFraming): CSSProperties {
+  const coverW = `max(100cqw, 100cqh * ${f.aspect})`;
   const w = `calc(${coverW} * ${f.zoom})`;
   return {
     position: "absolute",
     width: w,
     aspectRatio: `${f.aspect}`,
     left: `calc((100cqw - ${w}) * ${f.x / 100})`,
-    top: `calc((${heightPx}px - ${w} / ${f.aspect}) * ${f.y / 100})`,
+    top: `calc((100cqh - ${w} / ${f.aspect}) * ${f.y / 100})`,
   };
 }
 
@@ -41,7 +51,8 @@ interface ProductHeroProps {
   /** Escala por tamaño (mediano/grande/pandi) */
   sizeScale: number;
   cup?: CupAdjust;
-  height?: number;
+  /** Alto CSS del hero (por defecto se adapta a la pantalla) */
+  height?: number | string;
   style?: CSSProperties;
   children?: ReactNode;
 }
@@ -57,14 +68,14 @@ export default function ProductHero({
     <div ref={ref} style={{
       position: "relative", width: "100%", height,
       backgroundColor: "#F1F5F9", overflow: "hidden",
-      containerType: "inline-size",
+      containerType: "size", // habilita cqw/cqh para el encuadre
       ...style,
     }}>
       {bgSrc && (framing ? (
-        <div style={{ ...framedBgStyle(framing, height), pointerEvents: "none" }}>
+        <div style={{ ...framedBgStyle(framing), pointerEvents: "none" }}>
           <Image
             src={bgSrc} alt="" fill quality={75} unoptimized={unopt(bgSrc)}
-            sizes={`${Math.ceil(100 * framing.zoom * Math.max(1, (height * framing.aspect) / 390))}vw`}
+            sizes={`${Math.ceil(100 * framing.zoom * Math.max(1, (HERO_MAX * framing.aspect) / 390))}vw`}
             style={{ objectFit: "cover" }} draggable={false}
           />
         </div>
