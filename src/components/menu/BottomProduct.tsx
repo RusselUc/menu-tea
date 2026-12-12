@@ -1,5 +1,5 @@
 "use client";
-import { FC, useState, useEffect } from "react";
+import { FC, useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import { CartItem, Category, Product } from ".";
 import { getDesc, getImage, getPrice, getMinPrice } from "./utils";
@@ -8,7 +8,10 @@ import { Flavor, SizeId, sizes, priceRules as staticPriceRules } from "@/data/me
 import { ToppingGroup, ToppingItem, DEFAULT_TOPPINGS } from "@/lib/menu-items";
 import { Minus, Plus, ShoppingCart, Gift, X } from "lucide-react";
 
-const HERO_H = 360;
+// El hero se adapta al alto de pantalla: máximo 360px, pero deja ~450px
+// para nombre, descripción, tamaños y el botón de añadir, así los tamaños
+// se ven sin hacer scroll incluso en Safari de iPhone (barra inferior).
+const HERO_H = "clamp(200px, calc(100dvh - 450px), 360px)";
 const BAR_H = 70;
 
 const SIZE_SCALE: Record<SizeId, number> = {
@@ -60,6 +63,7 @@ const BottomProduct: FC<BottomProductProps> = ({
   const [quantity, setQuantity] = useState(1);
   const [selectedToppings, setSelectedToppings] = useState<string[]>([]);
   const [scrolled, setScrolled] = useState(false);
+  const heroRef = useRef<HTMLDivElement>(null);
 
   // Reset estado al abrir un producto nuevo
   useEffect(() => {
@@ -146,7 +150,10 @@ const BottomProduct: FC<BottomProductProps> = ({
             layout no se mueve al colapsar y no hay bucle de parpadeo. */}
         <div
           style={{ flex: 1, overflowY: "auto", position: "relative" }}
-          onScroll={(e) => setScrolled(e.currentTarget.scrollTop > HERO_H - BAR_H - 30)}
+          onScroll={(e) => {
+            const heroH = heroRef.current?.offsetHeight ?? 360;
+            setScrolled(e.currentTarget.scrollTop > heroH - BAR_H - 30);
+          }}
         >
           {/* Barra compacta sticky — aparece cuando el hero sale de vista */}
           <div style={{
@@ -184,7 +191,7 @@ const BottomProduct: FC<BottomProductProps> = ({
           </div>
 
           {/* Hero — alto fijo, se va con el scroll */}
-          <div style={{
+          <div ref={heroRef} style={{
             position: "relative", width: "100%", height: HERO_H,
             backgroundColor: T.slate, overflow: "hidden",
           }}>
