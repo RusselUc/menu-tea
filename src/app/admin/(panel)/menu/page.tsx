@@ -214,6 +214,9 @@ export default function MenuPage() {
       await load();
       setShowForm(false);
       showToast(editItem ? "Producto actualizado" : "Producto agregado");
+    } catch (err) {
+      console.error(err);
+      showToast(`No se pudo guardar: ${err instanceof Error ? err.message : "error desconocido"}`);
     } finally {
       setSaving(false);
     }

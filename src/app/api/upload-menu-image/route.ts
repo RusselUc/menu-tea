@@ -1,6 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
+// Supabase Storage solo acepta claves ASCII seguras: "Tiramisú" → "Tiramisu".
+// Se conservan las "/" porque algunos ids ya traen carpeta (express/{id}).
+function safeKey(s: string) {
+  return s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^A-Za-z0-9/_.-]+/g, "-");
+}
+
 export async function POST(req: NextRequest) {
   const supabaseAdmin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -16,8 +25,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Missing file, itemId or category" }, { status: 400 });
   }
 
-  const ext = file.name.split(".").pop() ?? "jpg";
-  const path = `${itemId}/${category}.${ext}`;
+  const ext = safeKey(file.name.split(".").pop() ?? "jpg");
+  const path = `${safeKey(itemId)}/${safeKey(category)}.${ext}`;
   const buffer = Buffer.from(await file.arrayBuffer());
 
   const { error } = await supabaseAdmin.storage
