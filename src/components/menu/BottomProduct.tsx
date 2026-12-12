@@ -151,10 +151,14 @@ const BottomProduct: FC<BottomProductProps> = ({
         <div
           style={{ flex: 1, overflowY: "auto", position: "relative" }}
           onScroll={(e) => {
-            const heroH = heroRef.current?.offsetHeight ?? 360;
+            if (!heroRef.current) return; // sin foto no hay hero que colapsar
+            const heroH = heroRef.current.offsetHeight;
             setScrolled(e.currentTarget.scrollTop > heroH - BAR_H - 30);
           }}
         >
+          {/* Sin foto de la bebida no se muestra hero (ni el fondo): el
+              contenido empieza arriba directamente. */}
+          {imageSrc && (<>
           {/* Barra compacta sticky — aparece cuando el hero sale de vista */}
           <div style={{
             position: "sticky", top: 0, zIndex: 20,
@@ -216,7 +220,9 @@ const BottomProduct: FC<BottomProductProps> = ({
             )}
           </div>
 
-          <div style={{ padding: "16px 20px 0", display: "flex", flexDirection: "column", gap: 20 }}>
+          </>)}
+
+          <div style={{ padding: imageSrc ? "16px 20px 0" : "64px 20px 0", display: "flex", flexDirection: "column", gap: 20 }}>
 
           {/* Identidad */}
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
