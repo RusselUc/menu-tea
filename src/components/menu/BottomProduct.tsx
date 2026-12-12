@@ -8,10 +8,9 @@ import { Flavor, SizeId, sizes, priceRules as staticPriceRules } from "@/data/me
 import { ToppingGroup, ToppingItem, DEFAULT_TOPPINGS } from "@/lib/menu-items";
 import { Minus, Plus, ShoppingCart, Gift, X } from "lucide-react";
 
-// El hero se adapta al alto de pantalla: máximo 360px, pero deja ~450px
-// para nombre, descripción, tamaños y el botón de añadir, así los tamaños
-// se ven sin hacer scroll incluso en Safari de iPhone (barra inferior).
-const HERO_H = "clamp(200px, calc(100dvh - 450px), 360px)";
+// Alto fijo: el fondo es una escena armada (mesa/escenario) y achicarlo
+// según la pantalla la recortaba.
+const HERO_H = 360;
 const BAR_H = 70;
 
 const SIZE_SCALE: Record<SizeId, number> = {
