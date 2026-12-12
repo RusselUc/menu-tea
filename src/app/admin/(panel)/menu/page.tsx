@@ -99,6 +99,7 @@ export default function MenuPage() {
   const [savingGlobalBg, setSavingGlobalBg] = useState(false);
   const [bgFraming, setBgFraming] = useState<BgFraming | null>(null);
   const [cupAdjust, setCupAdjust] = useState<CupAdjust>(DEFAULT_CUP);
+  const [bgBlur, setBgBlur] = useState(0);
   const [showTemplate, setShowTemplate] = useState(false);
   const [saving, setSaving] = useState(false);
   const [seeding, setSeeding] = useState(false);
@@ -117,8 +118,8 @@ export default function MenuPage() {
     load();
     getPriceRules().then((r) => { setPriceRules(r); setPricesDraft(r); });
     getToppings().then((g) => { setToppingGroups(g); setToppingsDraft(g); });
-    getMenuBgSettings().then(({ url, framing, cup }) => {
-      setGlobalBgUrl(url); setGlobalBgPreview(url); setBgFraming(framing); setCupAdjust(cup);
+    getMenuBgSettings().then(({ url, framing, cup, blur }) => {
+      setGlobalBgUrl(url); setGlobalBgPreview(url); setBgFraming(framing); setCupAdjust(cup); setBgBlur(blur);
     });
   }, []);
 
@@ -442,6 +443,7 @@ export default function MenuPage() {
           bgUrl={globalBgUrl}
           initialFraming={bgFraming}
           initialCup={cupAdjust}
+          initialBlur={bgBlur}
           samples={items.flatMap((it): SampleCup[] =>
             Object.entries(it.imageUrls ?? {})
               .filter(([, url]) => !!url)
@@ -454,9 +456,9 @@ export default function MenuPage() {
               }))
           )}
           onClose={() => setShowTemplate(false)}
-          onSave={async (framing, cup) => {
-            await saveMenuTemplate(framing, cup);
-            setBgFraming(framing); setCupAdjust(cup);
+          onSave={async (framing, cup, blur) => {
+            await saveMenuTemplate(framing, cup, blur);
+            setBgFraming(framing); setCupAdjust(cup); setBgBlur(blur);
             setShowTemplate(false);
             showToast("Plantilla guardada");
           }}

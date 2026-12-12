@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import ProductHero, { SIZE_SCALE, heroHeightFor } from "@/components/menu/ProductHero";
-import { BgFraming, CupAdjust, DEFAULT_CUP } from "@/lib/menu-items";
+import { BgFraming, CupAdjust, DEFAULT_CUP, BG_BLUR_MAX } from "@/lib/menu-items";
 import type { SizeId } from "@/data/menu";
 
 const T = {
@@ -33,19 +33,21 @@ interface Props {
   bgUrl: string;
   initialFraming: BgFraming | null;
   initialCup: CupAdjust;
+  initialBlur: number;
   samples: SampleCup[];
-  onSave: (framing: BgFraming, cup: CupAdjust) => Promise<void>;
+  onSave: (framing: BgFraming, cup: CupAdjust, blur: number) => Promise<void>;
   onClose: () => void;
 }
 
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 
-export default function TemplateEditor({ bgUrl, initialFraming, initialCup, samples, onSave, onClose }: Props) {
+export default function TemplateEditor({ bgUrl, initialFraming, initialCup, initialBlur, samples, onSave, onClose }: Props) {
   const [aspect, setAspect] = useState<number | null>(initialFraming?.aspect ?? null);
   const [x, setX] = useState(initialFraming?.x ?? 50);
   const [y, setY] = useState(initialFraming?.y ?? 50);
   const [zoom, setZoom] = useState(initialFraming?.zoom ?? 1);
   const [cup, setCup] = useState<CupAdjust>(initialCup);
+  const [blur, setBlur] = useState(initialBlur);
   const [deviceIdx, setDeviceIdx] = useState(1);
   const [sampleIdx, setSampleIdx] = useState(0);
   const [size, setSize] = useState<SizeId>("mediano");
@@ -88,13 +90,13 @@ export default function TemplateEditor({ bgUrl, initialFraming, initialCup, samp
   function onPointerUp() { drag.current = null; }
 
   function reset() {
-    setX(50); setY(50); setZoom(1); setCup(DEFAULT_CUP);
+    setX(50); setY(50); setZoom(1); setCup(DEFAULT_CUP); setBlur(0);
   }
 
   async function save() {
     if (!framing) return;
     setSaving(true);
-    try { await onSave(framing, cup); } finally { setSaving(false); }
+    try { await onSave(framing, cup, blur); } finally { setSaving(false); }
   }
 
   const label: React.CSSProperties = { margin: "0 0 8px", fontSize: 12, fontWeight: 700, color: T.text };
@@ -156,6 +158,7 @@ export default function TemplateEditor({ bgUrl, initialFraming, initialCup, samp
                     cupAlt={sample?.name}
                     sizeScale={SIZE_SCALE[size]}
                     cup={cup}
+                    blur={blur}
                     height={heroH}
                   />
                   <div style={{
@@ -240,6 +243,11 @@ export default function TemplateEditor({ bgUrl, initialFraming, initialCup, samp
               <p style={label}>Fondo</p>
               <p style={hint}>Arrastra la foto en la vista previa. Con zoom puedes acercar tu escenario; con 100% se ve lo más completo posible.</p>
               <Slider label="Zoom" value={zoom} min={1} max={3} step={0.01} format={(v) => `${Math.round(v * 100)}%`} onChange={setZoom} />
+              <Slider
+                label="Desenfoque" value={blur} min={0} max={BG_BLUR_MAX} step={0.5}
+                format={(v) => (v === 0 ? "sin desenfoque" : `${Math.round((v / BG_BLUR_MAX) * 100)}%`)}
+                onChange={setBlur}
+              />
             </div>
 
             <div>
@@ -254,7 +262,10 @@ export default function TemplateEditor({ bgUrl, initialFraming, initialCup, samp
               <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                 <div style={{ position: "relative", width: 84, height: 84, borderRadius: 12, overflow: "hidden", background: T.slate }}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={bgUrl} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", objectPosition: `${x}% ${y}%` }} />
+                  <img src={bgUrl} alt="" style={{
+                    position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", objectPosition: `${x}% ${y}%`,
+                    filter: blur ? `blur(${(blur * 84) / 360}px)` : undefined, transform: blur ? "scale(1.08)" : undefined,
+                  }} />
                   {sample && (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={sample.src} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain" }} />

@@ -426,7 +426,13 @@ const Menu = () => {
                 <div style={{ position: "relative", width: 84, height: 84, borderRadius: 12, flexShrink: 0, overflow: "hidden", backgroundColor: T.slate }}>
                   {cardBg && (
                     <Image src={cardBg} alt="" fill quality={70} sizes="84px"
-                      style={{ objectFit: "cover", objectPosition: cardFraming ? `${cardFraming.x}% ${cardFraming.y}%` : undefined }}
+                      style={{
+                        objectFit: "cover",
+                        objectPosition: cardFraming ? `${cardFraming.x}% ${cardFraming.y}%` : undefined,
+                        // desenfoque proporcional al tamaño de la tarjeta (84px vs hero de ~360px)
+                        filter: menuBgSettings?.blur ? `blur(${(menuBgSettings.blur * 84) / 360}px)` : undefined,
+                        transform: menuBgSettings?.blur ? "scale(1.08)" : undefined,
+                      }}
                     />
                   )}
                   <Image
@@ -559,6 +565,7 @@ const Menu = () => {
           bgImageUrl={firestoreItems.find((i) => i.id === selectedProduct.id)?.bgImageUrl ?? menuBg ?? undefined}
           bgFraming={firestoreItems.find((i) => i.id === selectedProduct.id)?.bgImageUrl ? null : menuBgSettings?.framing}
           cupAdjust={menuBgSettings?.cup}
+          bgBlur={menuBgSettings?.blur}
         />
       )}
 

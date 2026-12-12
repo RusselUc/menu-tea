@@ -41,6 +41,7 @@ interface BottomProductProps {
   /** Encuadre del fondo (plantilla del admin). Solo aplica al fondo general. */
   bgFraming?: BgFraming | null;
   cupAdjust?: CupAdjust;
+  bgBlur?: number;
 }
 
 const BottomProduct: FC<BottomProductProps> = ({
@@ -54,6 +55,7 @@ const BottomProduct: FC<BottomProductProps> = ({
   bgImageUrl,
   bgFraming,
   cupAdjust,
+  bgBlur,
 }) => {
   const [selectedSize, setSelectedSize] = useState<SizeId>("mediano");
   const [quantity, setQuantity] = useState(1);
@@ -200,6 +202,7 @@ const BottomProduct: FC<BottomProductProps> = ({
             cupAlt={product.name}
             sizeScale={SIZE_SCALE[selectedSize]}
             cup={cupAdjust}
+            blur={bgBlur}
           />
 
           </>)}

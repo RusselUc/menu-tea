@@ -232,25 +232,28 @@ export interface MenuBgSettings {
   url: string | null;
   framing: BgFraming | null;
   cup: CupAdjust;
+  blur: number; // desenfoque del fondo en px sobre el hero (0 = nítido)
 }
+
+export const BG_BLUR_MAX = 20;
 
 export async function getMenuBgSettings(): Promise<MenuBgSettings> {
   const snap = await getDoc(doc(db, "settings", "menu_bg"));
   const d = snap.exists() ? (snap.data() as Partial<MenuBgSettings>) : {};
-  return { url: d.url ?? null, framing: d.framing ?? null, cup: d.cup ?? DEFAULT_CUP };
+  return { url: d.url ?? null, framing: d.framing ?? null, cup: d.cup ?? DEFAULT_CUP, blur: d.blur ?? 0 };
 }
 
 export async function getMenuBg(): Promise<string | null> {
   return (await getMenuBgSettings()).url;
 }
 
-/** Cambiar o quitar la imagen reinicia el encuadre (era de otra foto); el ajuste del vaso se conserva. */
+/** Cambiar o quitar la imagen reinicia el encuadre (era de otra foto); vaso y desenfoque se conservan. */
 export async function saveMenuBg(url: string | null): Promise<void> {
   await setDoc(doc(db, "settings", "menu_bg"), { url: url ?? null, framing: null }, { merge: true });
 }
 
-export async function saveMenuTemplate(framing: BgFraming | null, cup: CupAdjust): Promise<void> {
-  await setDoc(doc(db, "settings", "menu_bg"), { framing, cup }, { merge: true });
+export async function saveMenuTemplate(framing: BgFraming | null, cup: CupAdjust, blur: number): Promise<void> {
+  await setDoc(doc(db, "settings", "menu_bg"), { framing, cup, blur }, { merge: true });
 }
 
 // ── Ruleta prize counter — settings/ruleta ────────────────

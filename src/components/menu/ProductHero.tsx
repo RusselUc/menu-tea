@@ -51,6 +51,8 @@ interface ProductHeroProps {
   /** Escala por tamaño (mediano/grande/pandi) */
   sizeScale: number;
   cup?: CupAdjust;
+  /** Desenfoque del fondo en px */
+  blur?: number;
   /** Alto CSS del hero (por defecto se adapta a la pantalla) */
   height?: number | string;
   style?: CSSProperties;
@@ -58,7 +60,7 @@ interface ProductHeroProps {
 }
 
 export default function ProductHero({
-  ref, bgSrc, framing, cupSrc, cupAlt = "", sizeScale, cup, height = HERO_H, style, children,
+  ref, bgSrc, framing, cupSrc, cupAlt = "", sizeScale, cup, blur = 0, height = HERO_H, style, children,
 }: ProductHeroProps) {
   const unopt = (src: string) => src.startsWith("blob:");
   const cupScale = sizeScale * (cup?.scale ?? 1);
@@ -71,7 +73,15 @@ export default function ProductHero({
       containerType: "size", // habilita cqw/cqh para el encuadre
       ...style,
     }}>
-      {bgSrc && (framing ? (
+      {bgSrc && (
+        // Capa del fondo: con desenfoque se agranda un poco para que los
+        // bordes borrosos no dejen ver el color de atrás.
+        <div style={{
+          position: "absolute", inset: 0, pointerEvents: "none",
+          filter: blur > 0 ? `blur(${blur}px)` : undefined,
+          transform: blur > 0 ? `scale(${1 + blur * 0.012})` : undefined,
+        }}>
+          {framing ? (
         <div style={{ ...framedBgStyle(framing), pointerEvents: "none" }}>
           <Image
             src={bgSrc} alt="" fill quality={75} unoptimized={unopt(bgSrc)}
@@ -84,7 +94,9 @@ export default function ProductHero({
           src={bgSrc} alt="" fill quality={75} sizes="100vw" unoptimized={unopt(bgSrc)}
           style={{ objectFit: "cover", pointerEvents: "none" }} draggable={false}
         />
-      ))}
+          )}
+        </div>
+      )}
       {cupSrc && (
         <Image
           src={cupSrc} alt={cupAlt} fill quality={85} sizes="100vw" unoptimized={unopt(cupSrc)}
