@@ -8,6 +8,9 @@ import { Flavor, SizeId, sizes, priceRules as staticPriceRules } from "@/data/me
 import { ToppingGroup, ToppingItem, DEFAULT_TOPPINGS } from "@/lib/menu-items";
 import { Minus, Plus, ShoppingCart, Gift, X } from "lucide-react";
 
+const HERO_H = 360;
+const BAR_H = 70;
+
 const SIZE_SCALE: Record<SizeId, number> = {
   mediano: 0.72,
   grande: 0.82,
@@ -120,121 +123,93 @@ const BottomProduct: FC<BottomProductProps> = ({
           .qty-inner-btn:hover { opacity: 0.85; }
         `}</style>
 
-        {/* ── Hero ─────────────────────────────────────────── */}
-        <div style={{
-          position: "relative", width: "100%",
-          height: scrolled ? 70 : 360,
-          flexShrink: 0,
-          backgroundColor: T.slate,
-          overflow: "hidden",
-          transition: "height 0.38s cubic-bezier(0.4,0,0.2,1)",
-          borderBottom: `1px solid ${scrolled ? T.border : "transparent"}`,
-        }}>
-
-          {/* Fondo — desaparece al hacer scroll */}
-          {bgImageUrl && (
-            <Image
-              src={bgImageUrl} alt=""
-              fill quality={75} sizes="100vw"
-              style={{
-                objectFit: "cover", display: "block",
-                opacity: scrolled ? 0 : 1,
-                transition: "opacity 0.25s ease",
-              }}
-            />
-          )}
-
-          {/* Copa grande — visible en estado expandido */}
-          {imageSrc && (
-            <Image
-              src={imageSrc} alt={product.name}
-              fill quality={85} sizes="100vw"
-              style={{
-                objectFit: "contain", display: "block",
-                opacity: scrolled ? 0 : 1,
-                transform: `scale(${SIZE_SCALE[selectedSize]})`,
-                transition: "transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.2s ease",
-                transformOrigin: "center 85%",
-              }}
-            />
-          )}
-
-          {/* Copa mini — aparece a la izquierda al colapsar */}
-          {imageSrc && (
-            <div style={{
-              position: "absolute",
-              left: 10, top: "50%",
-              transform: "translateY(-50%)",
-              width: 50, height: 50,
-              opacity: scrolled ? 1 : 0,
-              transition: "opacity 0.2s ease 0.1s",
-              pointerEvents: "none",
-            }}>
-              <Image
-                src={imageSrc} alt={product.name}
-                fill quality={70} sizes="50px"
-                style={{ objectFit: "contain" }}
-              />
-            </div>
-          )}
-
-          {/* Nombre + categoría — aparece a la derecha al colapsar */}
-          <div style={{
-            position: "absolute",
-            left: imageSrc ? 70 : 16,
-            right: 52,
-            top: "50%", transform: "translateY(-50%)",
-            opacity: scrolled ? 1 : 0,
-            transition: "opacity 0.2s ease 0.1s",
-            pointerEvents: "none",
-          }}>
-            <span style={{
-              display: "block",
-              fontSize: 10, fontWeight: 600, color: T.rose,
-              fontFamily: "var(--font-poppins)", lineHeight: 1.3,
-            }}>
-              {category.name}
-            </span>
-            <span style={{
-              display: "block",
-              fontSize: 15, fontWeight: 700, color: T.text,
-              fontFamily: "var(--font-poppins)", lineHeight: 1.2,
-              letterSpacing: "-0.02em",
-              whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
-            }}>
-              {product.name}
-            </span>
-          </div>
-
-          {/* Botón cerrar */}
-          <button
-            onClick={onClose}
-            style={{
-              position: "absolute",
-              top: scrolled ? "50%" : 16, right: 16,
-              transform: scrolled ? "translateY(-50%)" : "none",
-              transition: "top 0.38s cubic-bezier(0.4,0,0.2,1), transform 0.38s cubic-bezier(0.4,0,0.2,1), background 0.2s ease, box-shadow 0.2s ease",
-              width: 36, height: 36, borderRadius: "50%",
-              background: scrolled ? T.slate : "rgba(255,255,255,0.9)",
-              backdropFilter: scrolled ? "none" : "blur(8px)",
-              border: "none", cursor: "pointer",
-              display: "flex", alignItems: "center", justifyContent: "center",
-              boxShadow: scrolled ? "none" : "0 2px 8px rgba(0,0,0,0.12)",
-              zIndex: 10,
-            }}
-          >
-            <X size={16} color={T.text} />
-          </button>
-        </div>
-
-        {/* ── Contenido scrollable ──────────────────────────── */}
-        <div
-          style={{ flex: 1, overflowY: "auto", padding: "4px 20px 0", display: "flex", flexDirection: "column", gap: 20 }}
-          onScroll={(e) => {
-            const top = e.currentTarget.scrollTop;
-            setScrolled(prev => prev ? top > 20 : top > 80);
+        {/* Botón cerrar — fijo sobre todo, se adapta al estado */}
+        <button
+          onClick={onClose}
+          aria-label="Cerrar"
+          style={{
+            position: "absolute", top: 17, right: 16, zIndex: 30,
+            width: 36, height: 36, borderRadius: "50%",
+            background: scrolled ? T.slate : "rgba(255,255,255,0.9)",
+            backdropFilter: scrolled ? "none" : "blur(8px)",
+            border: "none", cursor: "pointer",
+            display: "flex", alignItems: "center", justifyContent: "center",
+            boxShadow: scrolled ? "none" : "0 2px 8px rgba(0,0,0,0.12)",
+            transition: "background 0.2s ease, box-shadow 0.2s ease",
           }}
         >
+          <X size={16} color={T.text} />
+        </button>
+
+        {/* ── Contenido scrollable (incluye el hero) ────────── */}
+        {/* El hero vive dentro del scroll y nunca cambia de alto: así el
+            layout no se mueve al colapsar y no hay bucle de parpadeo. */}
+        <div
+          style={{ flex: 1, overflowY: "auto", position: "relative" }}
+          onScroll={(e) => setScrolled(e.currentTarget.scrollTop > HERO_H - BAR_H - 30)}
+        >
+          {/* Barra compacta sticky — aparece cuando el hero sale de vista */}
+          <div style={{
+            position: "sticky", top: 0, zIndex: 20,
+            height: BAR_H, marginBottom: -BAR_H,
+            display: "flex", alignItems: "center", gap: 10,
+            padding: "0 60px 0 10px",
+            background: T.white,
+            borderBottom: `1px solid ${T.border}`,
+            opacity: scrolled ? 1 : 0,
+            transform: scrolled ? "translateY(0)" : "translateY(-6px)",
+            transition: "opacity 0.22s ease, transform 0.22s ease",
+            pointerEvents: scrolled ? "auto" : "none",
+          }}>
+            {imageSrc && (
+              <div style={{ position: "relative", width: 50, height: 50, flexShrink: 0 }}>
+                <Image src={imageSrc} alt="" fill quality={70} sizes="50px" style={{ objectFit: "contain" }} />
+              </div>
+            )}
+            <div style={{ minWidth: 0 }}>
+              <span style={{
+                display: "block", fontSize: 10, fontWeight: 600, color: T.rose,
+                fontFamily: "var(--font-poppins)", lineHeight: 1.3,
+              }}>
+                {category.name}
+              </span>
+              <span style={{
+                display: "block", fontSize: 15, fontWeight: 700, color: T.text,
+                fontFamily: "var(--font-poppins)", lineHeight: 1.2, letterSpacing: "-0.02em",
+                whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+              }}>
+                {product.name}
+              </span>
+            </div>
+          </div>
+
+          {/* Hero — alto fijo, se va con el scroll */}
+          <div style={{
+            position: "relative", width: "100%", height: HERO_H,
+            backgroundColor: T.slate, overflow: "hidden",
+          }}>
+            {bgImageUrl && (
+              <Image
+                src={bgImageUrl} alt=""
+                fill quality={75} sizes="100vw"
+                style={{ objectFit: "cover", display: "block" }}
+              />
+            )}
+            {imageSrc && (
+              <Image
+                src={imageSrc} alt={product.name}
+                fill quality={85} sizes="100vw"
+                style={{
+                  objectFit: "contain", display: "block",
+                  transform: `scale(${SIZE_SCALE[selectedSize]})`,
+                  transition: "transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1)",
+                  transformOrigin: "center 85%",
+                }}
+              />
+            )}
+          </div>
+
+          <div style={{ padding: "16px 20px 0", display: "flex", flexDirection: "column", gap: 20 }}>
 
           {/* Identidad */}
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -407,6 +382,7 @@ const BottomProduct: FC<BottomProductProps> = ({
                 <Plus size={16} />
               </button>
             </div>
+          </div>
           </div>
         </div>
 
