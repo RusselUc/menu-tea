@@ -12,7 +12,7 @@ import {
   increment,
 } from "firebase/firestore";
 import { db } from "./firebase";
-export { uploadMenuImageSupabase } from "./supabase";
+export { uploadMenuImageSupabase, deleteMenuImageSupabase } from "./supabase";
 import { flavors } from "@/data/menu";
 
 export interface MenuItem {
@@ -22,6 +22,7 @@ export interface MenuItem {
   tier: "classic" | "premium";
   customPrice?: { mediano: number; grande: number; pandi: number };
   imageUrls?: Record<string, string>; // categoryId -> Supabase URL
+  bgImageUrl?: string;                // background lifestyle photo (shown behind transparent PNG)
   descriptions: Record<string, string>; // categoryId -> description
   active: boolean;
   popular?: boolean;
@@ -206,6 +207,18 @@ export async function getBanner(): Promise<BannerSettings> {
 
 export async function saveBanner(banner: BannerSettings): Promise<void> {
   await setDoc(doc(db, "settings", "banner"), banner);
+}
+
+// ── Menu background image ──────────────────────────────────
+
+export async function getMenuBg(): Promise<string | null> {
+  const snap = await getDoc(doc(db, "settings", "menu_bg"));
+  if (!snap.exists()) return null;
+  return (snap.data() as { url: string }).url ?? null;
+}
+
+export async function saveMenuBg(url: string | null): Promise<void> {
+  await setDoc(doc(db, "settings", "menu_bg"), { url: url ?? null });
 }
 
 // ── Ruleta prize counter — settings/ruleta ────────────────

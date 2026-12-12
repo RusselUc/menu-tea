@@ -7,6 +7,7 @@ import {
   toggleMenuItem,
   deleteMenuItem,
   uploadMenuImageSupabase,
+  deleteMenuImageSupabase,
   seedMenuFromStatic,
   getPriceRules,
   savePriceRules,
@@ -19,6 +20,8 @@ import {
   DEFAULT_TOPPINGS,
   CATEGORY_LABELS,
   ALL_CATEGORIES,
+  getMenuBg,
+  saveMenuBg,
 } from "@/lib/menu-items";
 
 const T = {
@@ -59,6 +62,7 @@ const EMPTY_FORM: Omit<MenuItem, "createdAt" | "order"> = {
   tier: "premium",
   descriptions: {},
   imageUrls: {},
+  bgImageUrl: undefined,
   active: true,
 };
 
@@ -81,6 +85,13 @@ export default function MenuPage() {
   const [form, setForm] = useState<Omit<MenuItem, "createdAt" | "order">>(EMPTY_FORM);
   const [imageFiles, setImageFiles] = useState<Record<string, File>>({});
   const [imagePreviews, setImagePreviews] = useState<Record<string, string>>({});
+  const [bgImageFile, setBgImageFile] = useState<File | null>(null);
+  const [bgImagePreview, setBgImagePreview] = useState<string | null>(null);
+  const [urlsToDelete, setUrlsToDelete] = useState<string[]>([]);
+  const [globalBgUrl, setGlobalBgUrl] = useState<string | null>(null);
+  const [globalBgFile, setGlobalBgFile] = useState<File | null>(null);
+  const [globalBgPreview, setGlobalBgPreview] = useState<string | null>(null);
+  const [savingGlobalBg, setSavingGlobalBg] = useState(false);
   const [saving, setSaving] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [toast, setToast] = useState<string>("");
@@ -98,6 +109,7 @@ export default function MenuPage() {
     load();
     getPriceRules().then((r) => { setPriceRules(r); setPricesDraft(r); });
     getToppings().then((g) => { setToppingGroups(g); setToppingsDraft(g); });
+    getMenuBg().then((url) => { setGlobalBgUrl(url); setGlobalBgPreview(url); });
   }, []);
 
   async function load() {
@@ -126,11 +138,17 @@ export default function MenuPage() {
     }
   }
 
+  const isSupabaseUrl = (url: string) =>
+    url.startsWith("https://") && url.includes("/storage/v1/");
+
   function openAdd() {
     setEditItem(null);
     setForm(EMPTY_FORM);
     setImageFiles({});
     setImagePreviews({});
+    setBgImageFile(null);
+    setBgImagePreview(null);
+    setUrlsToDelete([]);
     setShowForm(true);
   }
 
@@ -148,12 +166,19 @@ export default function MenuPage() {
     });
     setImageFiles({});
     setImagePreviews(item.imageUrls ?? {});
+    setBgImageFile(null);
+    setBgImagePreview(item.bgImageUrl ?? null);
+    setUrlsToDelete([]);
     setShowForm(true);
   }
 
   function handleImageChange(cat: string, e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    const oldUrl = imagePreviews[cat];
+    if (oldUrl && isSupabaseUrl(oldUrl)) {
+      setUrlsToDelete((prev) => [...prev, oldUrl]);
+    }
     setImageFiles((prev) => ({ ...prev, [cat]: file }));
     setImagePreviews((prev) => ({ ...prev, [cat]: URL.createObjectURL(file) }));
   }
@@ -167,7 +192,14 @@ export default function MenuPage() {
       for (const [cat, file] of Object.entries(imageFiles)) {
         imageUrls[cat] = await uploadMenuImageSupabase(file, id, cat);
       }
-      await saveMenuItem({ ...form, id, imageUrls: Object.keys(imageUrls).length > 0 ? imageUrls : undefined });
+      let bgImageUrl = form.bgImageUrl;
+      if (bgImageFile) {
+        bgImageUrl = await uploadMenuImageSupabase(bgImageFile, id, "bg");
+      }
+      await saveMenuItem({ ...form, id, imageUrls, bgImageUrl });
+      for (const url of urlsToDelete) {
+        await deleteMenuImageSupabase(url);
+      }
       await load();
       setShowForm(false);
       showToast(editItem ? "Producto actualizado" : "Producto agregado");
@@ -315,6 +347,76 @@ export default function MenuPage() {
           >
             Precios
           </button>
+        </div>
+      </div>
+
+      {/* Global background image */}
+      <div style={{ background: T.white, border: `1px solid ${T.border}`, borderRadius: 14, padding: "16px 18px", marginBottom: 16 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
+          <div>
+            <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: T.text }}>Fondo del detalle de producto</p>
+            <p style={{ margin: "2px 0 0", fontSize: 11, color: T.muted }}>Se muestra detrás del vaso en todas las bebidas</p>
+          </div>
+          {(globalBgPreview || globalBgFile) && (
+            <button
+              onClick={async () => {
+                setSavingGlobalBg(true);
+                try {
+                  let url = globalBgUrl;
+                  if (globalBgFile) url = await uploadMenuImageSupabase(globalBgFile, "settings", "menu-bg");
+                  await saveMenuBg(url);
+                  setGlobalBgUrl(url);
+                  setGlobalBgFile(null);
+                  showToast("Fondo actualizado");
+                } finally { setSavingGlobalBg(false); }
+              }}
+              disabled={savingGlobalBg}
+              style={{
+                height: 32, padding: "0 14px", borderRadius: 8, border: "none",
+                background: T.blue, color: "#fff", fontSize: 12, fontWeight: 600,
+                cursor: savingGlobalBg ? "not-allowed" : "pointer",
+              }}
+            >
+              {savingGlobalBg ? "Guardando…" : "Guardar fondo"}
+            </button>
+          )}
+        </div>
+        <label htmlFor="global-bg-input" style={{ cursor: "pointer", display: "block" }}>
+          <div style={{
+            border: `2px dashed ${T.border}`, borderRadius: 10,
+            padding: globalBgPreview ? 0 : "20px",
+            textAlign: "center", overflow: "hidden",
+            background: globalBgPreview ? "transparent" : T.slate,
+          }}>
+            {globalBgPreview
+              // eslint-disable-next-line @next/next/no-img-element
+              ? <img src={globalBgPreview} alt="fondo global" style={{ width: "100%", maxHeight: 120, objectFit: "cover", display: "block" }} />
+              : <p style={{ margin: 0, fontSize: 12, color: T.mutedLight }}>Seleccionar imagen de fondo</p>
+            }
+          </div>
+        </label>
+        <input type="file" accept="image/*" hidden id="global-bg-input"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            setGlobalBgFile(file);
+            setGlobalBgPreview(URL.createObjectURL(file));
+          }}
+        />
+        <div style={{ display: "flex", gap: 10, marginTop: 8 }}>
+          <label htmlFor="global-bg-input" style={{ fontSize: 12, color: T.blue, cursor: "pointer", fontWeight: 500 }}>
+            {globalBgPreview ? "Cambiar" : "Seleccionar"} fondo
+          </label>
+          {globalBgPreview && (
+            <button type="button"
+              onClick={async () => {
+                await saveMenuBg(null);
+                setGlobalBgUrl(null); setGlobalBgFile(null); setGlobalBgPreview(null);
+                showToast("Fondo eliminado");
+              }}
+              style={{ fontSize: 12, color: T.red, background: "none", border: "none", cursor: "pointer", padding: 0 }}
+            >Quitar</button>
+          )}
         </div>
       </div>
 
@@ -595,6 +697,9 @@ export default function MenuPage() {
                             <button
                               type="button"
                               onClick={() => {
+                                if (isSupabaseUrl(preview)) {
+                                  setUrlsToDelete((prev) => [...prev, preview]);
+                                }
                                 setImageFiles((p) => { const n = { ...p }; delete n[cat]; return n; });
                                 setImagePreviews((p) => { const n = { ...p }; delete n[cat]; return n; });
                                 setForm((f) => {
@@ -615,6 +720,67 @@ export default function MenuPage() {
                 </div>
               </div>
             )}
+
+            {/* Background image */}
+            <div>
+              <p style={{ margin: "0 0 10px", fontSize: 11, fontWeight: 600, color: T.muted, textTransform: "uppercase", letterSpacing: "0.05em" }}>
+                Imagen de fondo (opcional)
+              </p>
+              <label htmlFor="bg-img-input" style={{ cursor: "pointer", display: "block" }}>
+                <div style={{
+                  border: `2px dashed ${T.border}`, borderRadius: 10,
+                  padding: bgImagePreview ? 0 : "16px",
+                  textAlign: "center", cursor: "pointer",
+                  overflow: "hidden",
+                  background: bgImagePreview ? "transparent" : T.slate,
+                }}>
+                  {bgImagePreview ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={bgImagePreview} alt="fondo" style={{ width: "100%", maxHeight: 140, objectFit: "cover", display: "block" }} />
+                  ) : (
+                    <p style={{ margin: 0, fontSize: 12, color: T.mutedLight }}>
+                      Foto de fondo para el detalle del producto
+                    </p>
+                  )}
+                </div>
+              </label>
+              <input
+                type="file"
+                accept="image/*"
+                hidden
+                id="bg-img-input"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  if (bgImagePreview && isSupabaseUrl(bgImagePreview)) {
+                    setUrlsToDelete((prev) => [...prev, bgImagePreview]);
+                  }
+                  setBgImageFile(file);
+                  setBgImagePreview(URL.createObjectURL(file));
+                }}
+              />
+              <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
+                <label htmlFor="bg-img-input" style={{ fontSize: 12, color: T.blue, cursor: "pointer", fontWeight: 500 }}>
+                  {bgImagePreview ? "Cambiar" : "Seleccionar"} fondo
+                </label>
+                {bgImagePreview && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (bgImagePreview && isSupabaseUrl(bgImagePreview)) {
+                        setUrlsToDelete((prev) => [...prev, bgImagePreview]);
+                      }
+                      setBgImageFile(null);
+                      setBgImagePreview(null);
+                      setForm((f) => ({ ...f, bgImageUrl: undefined }));
+                    }}
+                    style={{ fontSize: 12, color: T.red, background: "none", border: "none", cursor: "pointer", padding: 0 }}
+                  >
+                    Quitar
+                  </button>
+                )}
+              </div>
+            </div>
 
             {/* Active toggle */}
             <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>

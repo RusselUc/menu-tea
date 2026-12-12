@@ -7,6 +7,14 @@ export const supabase = createClient(
 
 export const MENU_BUCKET = "menu";
 
+export async function deleteMenuImageSupabase(url: string): Promise<void> {
+  await fetch("/api/delete-menu-image", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url }),
+  });
+}
+
 export async function uploadMenuImageSupabase(file: File, itemId: string, category: string): Promise<string> {
   const formData = new FormData();
   formData.append("file", file);

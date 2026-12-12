@@ -4,7 +4,7 @@ import logoPink from "@/assets/images/logo-pink.png";
 
 import { categories, Flavor, flavors, priceRules, SizeId, sizes } from "@/data/menu";
 import { useState, useEffect } from "react";
-import { getMenuItems, getPriceRules, getToppings, getBanner, PriceRules, DEFAULT_PRICE_RULES, ToppingGroup, DEFAULT_TOPPINGS, MenuItem, BannerSettings } from "@/lib/menu-items";
+import { getMenuItems, getPriceRules, getToppings, getBanner, getMenuBg, PriceRules, DEFAULT_PRICE_RULES, ToppingGroup, DEFAULT_TOPPINGS, MenuItem, BannerSettings } from "@/lib/menu-items";
 
 import BottomProduct from "./BottomProduct";
 import BottomCart from "./BottomCart";
@@ -112,7 +112,9 @@ function pickRandom(
 /* ─── Firestore → Flavor ───────────────────────────────── */
 function menuItemToFlavor(item: MenuItem): Flavor {
   const staticFlavor = flavors.find((f) => f.id === item.id);
-  const images = (item.imageUrls && Object.keys(item.imageUrls).length > 0)
+  // Only fall back to static images if imageUrls was never set in Firestore (undefined).
+  // An empty {} means the user intentionally removed all images — respect that.
+  const images = item.imageUrls !== undefined
     ? item.imageUrls
     : (staticFlavor?.images ?? {});
   return {
@@ -135,11 +137,13 @@ const Menu = () => {
   const [isCartModalOpen, setIsCartModalOpen] = useState(false);
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [firestoreFlavors, setFirestoreFlavors] = useState<Flavor[] | null>(null);
+  const [firestoreItems, setFirestoreItems] = useState<MenuItem[]>([]);
   const [firestorePrices, setFirestorePrices] = useState<PriceRules>(DEFAULT_PRICE_RULES);
   const [firestoreToppings, setFirestoreToppings] = useState<ToppingGroup[]>(DEFAULT_TOPPINGS);
   const [randomDraw, setRandomDraw] = useState<RandomDraw | null>(null);
   const [menuLoading, setMenuLoading] = useState(true);
   const [banner, setBanner] = useState<BannerSettings | null>(null);
+  const [menuBg, setMenuBg] = useState<string | null>(null);
   const [isFbia, setIsFbia] = useState(false);
   const [giftCouponCode, setGiftCouponCode] = useState<string | null>(null);
 
@@ -155,14 +159,16 @@ const Menu = () => {
   }, []);
 
   useEffect(() => {
-    Promise.all([getMenuItems(), getPriceRules(), getToppings(), getBanner()])
-      .then(([items, prices, toppings, bannerData]) => {
+    Promise.all([getMenuItems(), getPriceRules(), getToppings(), getBanner(), getMenuBg()])
+      .then(([items, prices, toppings, bannerData, bgUrl]) => {
         if (items.length > 0) {
+          setFirestoreItems(items);
           setFirestoreFlavors(items.filter((i) => i.active).map(menuItemToFlavor));
         }
         setFirestorePrices(prices);
         setFirestoreToppings(toppings);
         setBanner(bannerData);
+        setMenuBg(bgUrl);
       })
       .catch(() => {})
       .finally(() => setMenuLoading(false));
@@ -380,6 +386,7 @@ const Menu = () => {
           const imageSrc = getImage(product as Flavor, selectedCategory.id);
           const description = getDesc(product as Flavor, selectedCategory.id);
           const minPrice = getMinPrice(product as Flavor, selectedCategory.id, firestorePrices);
+          const cardBg = firestoreItems.find(i => i.id === product.id)?.bgImageUrl ?? menuBg ?? null;
 
           return (
             <div
@@ -410,11 +417,18 @@ const Menu = () => {
               }}
             >
               {imageSrc ? (
-                <Image
-                  src={imageSrc} alt={product.name}
-                  width={84} height={84} quality={90}
-                  style={{ borderRadius: 12, objectFit: "cover", flexShrink: 0 }}
-                />
+                <div style={{ position: "relative", width: 84, height: 84, borderRadius: 12, flexShrink: 0, overflow: "hidden", backgroundColor: T.slate }}>
+                  {cardBg && (
+                    <Image src={cardBg} alt="" fill quality={80}
+                      style={{ objectFit: "cover" }}
+                    />
+                  )}
+                  <Image
+                    src={imageSrc} alt={product.name}
+                    fill quality={90}
+                    style={{ objectFit: "contain" }}
+                  />
+                </div>
               ) : (
                 <Placeholder name={product.name} />
               )}
@@ -535,6 +549,7 @@ const Menu = () => {
           priceRules={firestorePrices}
           toppingGroups={firestoreToppings}
           onAddToCart={handleAddToCart}
+          bgImageUrl={firestoreItems.find((i) => i.id === selectedProduct.id)?.bgImageUrl ?? menuBg ?? undefined}
         />
       )}
 
