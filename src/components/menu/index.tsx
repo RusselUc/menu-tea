@@ -9,7 +9,7 @@ import { getMenuItems, getPriceRules, getToppings, getBanner, PriceRules, DEFAUL
 import BottomProduct from "./BottomProduct";
 import BottomCart from "./BottomCart";
 import { Drawer, DrawerContent } from "../ui/drawer";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Coffee, Leaf, Droplets, Star, Shuffle, Flame } from "lucide-react";
 import { getPrice, getImage, getDesc, getMinPrice } from "./utils";
 
 /* ─── Design tokens — aligned with loyalty card ────────── */
@@ -59,6 +59,14 @@ export interface Category {
 // getPrice/getImage/getDesc/getMinPrice viven en ./utils (no aca) para que
 // BottomProduct.tsx las importe sin crear un ciclo con este barrel.
 export { getPrice, getImage, getDesc, getMinPrice } from "./utils";
+
+/* ─── Category icon map ────────────────────────────────── */
+const CATEGORY_ICONS: Record<string, React.ComponentType<{ size?: number; color?: string; strokeWidth?: number }>> = {
+  frappe:       Coffee,
+  tea:          Leaf,
+  sodaItaliana: Droplets,
+  specialty:    Star,
+};
 
 /* ─── Placeholder ──────────────────────────────────────── */
 const Placeholder = ({ name }: { name: string }) => (
@@ -115,6 +123,7 @@ function menuItemToFlavor(item: MenuItem): Flavor {
     customPrice: item.customPrice,
     images,
     description: item.descriptions,
+    popular: item.popular,
   } as Flavor;
 }
 
@@ -272,15 +281,7 @@ const Menu = () => {
                   fontFamily: "var(--font-poppins)",
                 }}
               >
-                <Image
-                  src={cat.image} alt={cat.name} width={15} height={15}
-                  style={{
-                    objectFit: "contain",
-                    filter: active
-                      ? "brightness(0) invert(1)"
-                      : "brightness(0) opacity(0.4)",
-                  }}
-                />
+                {(() => { const Icon = CATEGORY_ICONS[cat.id]; return Icon ? <Icon size={13} color={active ? "#FFF" : T.muted} strokeWidth={2} /> : null; })()}
                 <span style={{ fontSize: 12, fontWeight: active ? 600 : 400, whiteSpace: "nowrap" }}>
                   {cat.name}
                 </span>
@@ -337,7 +338,8 @@ const Menu = () => {
               transition: "background 0.15s",
             }}
           >
-            🎲 Sorpréndeme
+            <Shuffle size={12} color={T.rose} strokeWidth={2.5} />
+            Sorpréndeme
           </button>
         </div>
       </div>
@@ -346,7 +348,7 @@ const Menu = () => {
       <div style={{
         padding: "4px 16px",
         paddingBottom: cartItemCount > 0 ? 108 : 48,
-        display: "flex", flexDirection: "column", gap: 10,
+        display: "flex", flexDirection: "column", gap: 14,
       }}>
         {menuLoading ? (
           Array.from({ length: 4 }).map((_, i) => (
@@ -418,6 +420,18 @@ const Menu = () => {
               )}
 
               <div style={{ flex: 1, minWidth: 0 }}>
+                {(product as Flavor).popular && (
+                  <span style={{
+                    display: "inline-flex", alignItems: "center", gap: 3,
+                    fontSize: 10, fontWeight: 600, color: T.rose,
+                    backgroundColor: T.roseBg, border: `1px solid ${T.roseBorder}`,
+                    padding: "2px 8px 2px 6px", borderRadius: 100,
+                    marginBottom: 4,
+                  }}>
+                    <Flame size={9} color={T.rose} strokeWidth={2.5} />
+                    Popular
+                  </span>
+                )}
                 <h3 style={{
                   margin: "0 0 3px", fontSize: 15, fontWeight: 600,
                   color: T.text, letterSpacing: "-0.01em",
@@ -585,7 +599,7 @@ function SurpriseDrawer({
             margin: 0, textAlign: "center", fontSize: 12, fontWeight: 600,
             color: T.olive, letterSpacing: "0.08em", textTransform: "uppercase",
           }}>
-            Tu bebida del destino ✨
+            Tu bebida del destino
           </p>
 
           {/* Product card */}
@@ -709,7 +723,8 @@ function SurpriseDrawer({
                 transition: "background 0.15s",
               }}
             >
-              🎲 Otra opción
+              <Shuffle size={13} color={T.rose} strokeWidth={2.5} style={{ marginRight: 5 }} />
+              Otra opción
             </button>
           </div>
         </div>

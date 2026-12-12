@@ -24,6 +24,7 @@ export interface MenuItem {
   imageUrls?: Record<string, string>; // categoryId -> Supabase URL
   descriptions: Record<string, string>; // categoryId -> description
   active: boolean;
+  popular?: boolean;
   createdAt: number;
   order: number;
 }

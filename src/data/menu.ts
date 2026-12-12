@@ -47,6 +47,7 @@ export interface Flavor {
   customPrice?: PriceTable;
   images?: Partial<Record<CategoryId, string>>;
   description?: Partial<Record<CategoryId, string>>;
+  popular?: boolean;
 }
 
 // Sizes
