@@ -117,7 +117,7 @@ const BottomProduct: FC<BottomProductProps> = ({
           {bgImageUrl && (
             <Image
               src={bgImageUrl} alt=""
-              fill quality={85}
+              fill quality={75} sizes="100vw"
               style={{ objectFit: "cover", display: "block" }}
             />
           )}
@@ -125,7 +125,7 @@ const BottomProduct: FC<BottomProductProps> = ({
           {imageSrc && (
             <Image
               src={imageSrc} alt={product.name}
-              fill quality={90}
+              fill quality={85} sizes="100vw"
               style={{
                 objectFit: "contain", display: "block",
                 transform: `scale(${SIZE_SCALE[selectedSize]})`,
@@ -216,6 +216,9 @@ const BottomProduct: FC<BottomProductProps> = ({
                   >
                     <span style={{ fontSize: 11, fontWeight: 700, color: active ? T.rose : T.muted, letterSpacing: "0.04em" }}>
                       {size.name.split(" ")[0].toUpperCase()}
+                    </span>
+                    <span style={{ fontSize: 10, fontWeight: 500, color: active ? T.rose : T.mutedLight, fontFamily: "var(--font-poppins)" }}>
+                      {size.ounces}oz
                     </span>
                     <span style={{ fontSize: 18, fontWeight: 800, color: active ? T.rose : T.text }}>
                       ${price}

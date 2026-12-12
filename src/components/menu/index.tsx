@@ -159,8 +159,11 @@ const Menu = () => {
   }, []);
 
   useEffect(() => {
-    Promise.all([getMenuItems(), getPriceRules(), getToppings(), getBanner(), getMenuBg()])
-      .then(([items, prices, toppings, bannerData, bgUrl]) => {
+    // menuBg no bloquea — se carga aparte para no retrasar el listado
+    getMenuBg().then((url) => setMenuBg(url)).catch(() => {});
+
+    Promise.all([getMenuItems(), getPriceRules(), getToppings(), getBanner()])
+      .then(([items, prices, toppings, bannerData]) => {
         if (items.length > 0) {
           setFirestoreItems(items);
           setFirestoreFlavors(items.filter((i) => i.active).map(menuItemToFlavor));
@@ -168,7 +171,6 @@ const Menu = () => {
         setFirestorePrices(prices);
         setFirestoreToppings(toppings);
         setBanner(bannerData);
-        setMenuBg(bgUrl);
       })
       .catch(() => {})
       .finally(() => setMenuLoading(false));
@@ -419,13 +421,14 @@ const Menu = () => {
               {imageSrc ? (
                 <div style={{ position: "relative", width: 84, height: 84, borderRadius: 12, flexShrink: 0, overflow: "hidden", backgroundColor: T.slate }}>
                   {cardBg && (
-                    <Image src={cardBg} alt="" fill quality={80}
+                    <Image src={cardBg} alt="" fill quality={70} sizes="84px"
                       style={{ objectFit: "cover" }}
                     />
                   )}
                   <Image
                     src={imageSrc} alt={product.name}
-                    fill quality={90}
+                    fill quality={80} sizes="84px"
+                    priority={idx < 3}
                     style={{ objectFit: "contain" }}
                   />
                 </div>
