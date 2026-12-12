@@ -209,16 +209,48 @@ export async function saveBanner(banner: BannerSettings): Promise<void> {
   await setDoc(doc(db, "settings", "banner"), banner);
 }
 
-// ── Menu background image ──────────────────────────────────
+// ── Menu background image + plantilla del detalle ─────────
+// settings/menu_bg: { url, framing?, cup? }
+// framing = encuadre del fondo en el hero (punto x/y en %, zoom y aspect
+// ratio natural de la imagen). cup = ajuste global del vaso en el hero.
 
-export async function getMenuBg(): Promise<string | null> {
-  const snap = await getDoc(doc(db, "settings", "menu_bg"));
-  if (!snap.exists()) return null;
-  return (snap.data() as { url: string }).url ?? null;
+export interface BgFraming {
+  x: number;      // 0–100, como object-position horizontal
+  y: number;      // 0–100, como object-position vertical
+  zoom: number;   // 1 = cubre justo el hero
+  aspect: number; // ancho / alto natural de la imagen
 }
 
+export interface CupAdjust {
+  scale: number;  // multiplicador sobre la escala por tamaño
+  y: number;      // desplazamiento vertical en % del alto del hero (+ = abajo)
+}
+
+export const DEFAULT_CUP: CupAdjust = { scale: 1, y: 0 };
+
+export interface MenuBgSettings {
+  url: string | null;
+  framing: BgFraming | null;
+  cup: CupAdjust;
+}
+
+export async function getMenuBgSettings(): Promise<MenuBgSettings> {
+  const snap = await getDoc(doc(db, "settings", "menu_bg"));
+  const d = snap.exists() ? (snap.data() as Partial<MenuBgSettings>) : {};
+  return { url: d.url ?? null, framing: d.framing ?? null, cup: d.cup ?? DEFAULT_CUP };
+}
+
+export async function getMenuBg(): Promise<string | null> {
+  return (await getMenuBgSettings()).url;
+}
+
+/** Cambiar o quitar la imagen reinicia el encuadre (era de otra foto); el ajuste del vaso se conserva. */
 export async function saveMenuBg(url: string | null): Promise<void> {
-  await setDoc(doc(db, "settings", "menu_bg"), { url: url ?? null });
+  await setDoc(doc(db, "settings", "menu_bg"), { url: url ?? null, framing: null }, { merge: true });
+}
+
+export async function saveMenuTemplate(framing: BgFraming | null, cup: CupAdjust): Promise<void> {
+  await setDoc(doc(db, "settings", "menu_bg"), { framing, cup }, { merge: true });
 }
 
 // ── Ruleta prize counter — settings/ruleta ────────────────

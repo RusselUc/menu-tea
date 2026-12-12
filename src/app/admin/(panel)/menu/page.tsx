@@ -20,9 +20,14 @@ import {
   DEFAULT_TOPPINGS,
   CATEGORY_LABELS,
   ALL_CATEGORIES,
-  getMenuBg,
+  getMenuBgSettings,
   saveMenuBg,
+  saveMenuTemplate,
+  BgFraming,
+  CupAdjust,
+  DEFAULT_CUP,
 } from "@/lib/menu-items";
+import TemplateEditor, { SampleCup } from "./TemplateEditor";
 
 const T = {
   bg: "#F8FAFC",
@@ -92,6 +97,9 @@ export default function MenuPage() {
   const [globalBgFile, setGlobalBgFile] = useState<File | null>(null);
   const [globalBgPreview, setGlobalBgPreview] = useState<string | null>(null);
   const [savingGlobalBg, setSavingGlobalBg] = useState(false);
+  const [bgFraming, setBgFraming] = useState<BgFraming | null>(null);
+  const [cupAdjust, setCupAdjust] = useState<CupAdjust>(DEFAULT_CUP);
+  const [showTemplate, setShowTemplate] = useState(false);
   const [saving, setSaving] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [toast, setToast] = useState<string>("");
@@ -109,7 +117,9 @@ export default function MenuPage() {
     load();
     getPriceRules().then((r) => { setPriceRules(r); setPricesDraft(r); });
     getToppings().then((g) => { setToppingGroups(g); setToppingsDraft(g); });
-    getMenuBg().then((url) => { setGlobalBgUrl(url); setGlobalBgPreview(url); });
+    getMenuBgSettings().then(({ url, framing, cup }) => {
+      setGlobalBgUrl(url); setGlobalBgPreview(url); setBgFraming(framing); setCupAdjust(cup);
+    });
   }, []);
 
   async function load() {
@@ -365,6 +375,7 @@ export default function MenuPage() {
                   let url = globalBgUrl;
                   if (globalBgFile) url = await uploadMenuImageSupabase(globalBgFile, "settings", "menu-bg");
                   await saveMenuBg(url);
+                  if (globalBgFile) setBgFraming(null); // foto nueva: el encuadre anterior ya no aplica
                   setGlobalBgUrl(url);
                   setGlobalBgFile(null);
                   showToast("Fondo actualizado");
@@ -390,7 +401,7 @@ export default function MenuPage() {
           }}>
             {globalBgPreview
               // eslint-disable-next-line @next/next/no-img-element
-              ? <img src={globalBgPreview} alt="fondo global" style={{ width: "100%", maxHeight: 120, objectFit: "cover", display: "block" }} />
+              ? <img src={globalBgPreview} alt="fondo global" style={{ width: "100%", maxHeight: 120, objectFit: "cover", display: "block", objectPosition: bgFraming && !globalBgFile ? `${bgFraming.x}% ${bgFraming.y}%` : undefined }} />
               : <p style={{ margin: 0, fontSize: 12, color: T.mutedLight }}>Seleccionar imagen de fondo</p>
             }
           </div>
@@ -407,10 +418,16 @@ export default function MenuPage() {
           <label htmlFor="global-bg-input" style={{ fontSize: 12, color: T.blue, cursor: "pointer", fontWeight: 500 }}>
             {globalBgPreview ? "Cambiar" : "Seleccionar"} fondo
           </label>
+          {globalBgUrl && !globalBgFile && (
+            <button type="button" onClick={() => setShowTemplate(true)}
+              style={{ fontSize: 12, color: T.blue, background: "none", border: "none", cursor: "pointer", padding: 0, fontWeight: 600 }}
+            >Ajustar plantilla{bgFraming ? "" : " (sin ajustar)"}</button>
+          )}
           {globalBgPreview && (
             <button type="button"
               onClick={async () => {
                 await saveMenuBg(null);
+                setBgFraming(null);
                 setGlobalBgUrl(null); setGlobalBgFile(null); setGlobalBgPreview(null);
                 showToast("Fondo eliminado");
               }}
@@ -419,6 +436,31 @@ export default function MenuPage() {
           )}
         </div>
       </div>
+
+      {showTemplate && globalBgUrl && (
+        <TemplateEditor
+          bgUrl={globalBgUrl}
+          initialFraming={bgFraming}
+          initialCup={cupAdjust}
+          samples={items.flatMap((it): SampleCup[] =>
+            Object.entries(it.imageUrls ?? {})
+              .filter(([, url]) => !!url)
+              .map(([cat, url]) => ({
+                label: `${it.name} · ${CATEGORY_LABELS[cat] ?? cat}`,
+                name: it.name,
+                category: CATEGORY_LABELS[cat] ?? cat,
+                src: url,
+              }))
+          )}
+          onClose={() => setShowTemplate(false)}
+          onSave={async (framing, cup) => {
+            await saveMenuTemplate(framing, cup);
+            setBgFraming(framing); setCupAdjust(cup);
+            setShowTemplate(false);
+            showToast("Plantilla guardada");
+          }}
+        />
+      )}
 
       {/* Seed prompt */}
       {items.length === 0 && !loading && (

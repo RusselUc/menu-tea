@@ -5,19 +5,11 @@ import { CartItem, Category, Product } from ".";
 import { getDesc, getImage, getPrice, getMinPrice } from "./utils";
 import { Drawer, DrawerContent, DrawerTitle } from "../ui/drawer";
 import { Flavor, SizeId, sizes, priceRules as staticPriceRules } from "@/data/menu";
-import { ToppingGroup, ToppingItem, DEFAULT_TOPPINGS } from "@/lib/menu-items";
+import { ToppingGroup, ToppingItem, DEFAULT_TOPPINGS, BgFraming, CupAdjust } from "@/lib/menu-items";
+import ProductHero, { SIZE_SCALE } from "./ProductHero";
 import { Minus, Plus, ShoppingCart, Gift, X } from "lucide-react";
 
-// Alto fijo: el fondo es una escena armada (mesa/escenario) y achicarlo
-// según la pantalla la recortaba.
-const HERO_H = 360;
 const BAR_H = 70;
-
-const SIZE_SCALE: Record<SizeId, number> = {
-  mediano: 0.72,
-  grande: 0.82,
-  pandi: 0.90,
-};
 
 const T = {
   bg:          "#F8FAFC",
@@ -46,6 +38,9 @@ interface BottomProductProps {
   priceRules?: typeof staticPriceRules;
   toppingGroups?: ToppingGroup[];
   bgImageUrl?: string;
+  /** Encuadre del fondo (plantilla del admin). Solo aplica al fondo general. */
+  bgFraming?: BgFraming | null;
+  cupAdjust?: CupAdjust;
 }
 
 const BottomProduct: FC<BottomProductProps> = ({
@@ -57,6 +52,8 @@ const BottomProduct: FC<BottomProductProps> = ({
   priceRules = staticPriceRules,
   toppingGroups = DEFAULT_TOPPINGS,
   bgImageUrl,
+  bgFraming,
+  cupAdjust,
 }) => {
   const [selectedSize, setSelectedSize] = useState<SizeId>("mediano");
   const [quantity, setQuantity] = useState(1);
@@ -193,31 +190,17 @@ const BottomProduct: FC<BottomProductProps> = ({
             </div>
           </div>
 
-          {/* Hero — alto fijo, se va con el scroll */}
-          <div ref={heroRef} style={{
-            position: "relative", width: "100%", height: HERO_H,
-            backgroundColor: T.slate, overflow: "hidden",
-          }}>
-            {bgImageUrl && (
-              <Image
-                src={bgImageUrl} alt=""
-                fill quality={75} sizes="100vw"
-                style={{ objectFit: "cover", display: "block" }}
-              />
-            )}
-            {imageSrc && (
-              <Image
-                src={imageSrc} alt={product.name}
-                fill quality={85} sizes="100vw"
-                style={{
-                  objectFit: "contain", display: "block",
-                  transform: `scale(${SIZE_SCALE[selectedSize]})`,
-                  transition: "transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1)",
-                  transformOrigin: "center 85%",
-                }}
-              />
-            )}
-          </div>
+          {/* Hero — alto fijo, se va con el scroll. Mismo componente que el
+              editor de plantilla del admin, así se ve idéntico. */}
+          <ProductHero
+            ref={heroRef}
+            bgSrc={bgImageUrl}
+            framing={bgFraming}
+            cupSrc={imageSrc}
+            cupAlt={product.name}
+            sizeScale={SIZE_SCALE[selectedSize]}
+            cup={cupAdjust}
+          />
 
           </>)}
 

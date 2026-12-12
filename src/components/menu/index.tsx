@@ -4,7 +4,7 @@ import logoPink from "@/assets/images/logo-pink.png";
 
 import { categories, Flavor, flavors, priceRules, SizeId, sizes } from "@/data/menu";
 import { useState, useEffect } from "react";
-import { getMenuItems, getPriceRules, getToppings, getBanner, getMenuBg, PriceRules, DEFAULT_PRICE_RULES, ToppingGroup, DEFAULT_TOPPINGS, MenuItem, BannerSettings } from "@/lib/menu-items";
+import { getMenuItems, getPriceRules, getToppings, getBanner, getMenuBgSettings, MenuBgSettings, PriceRules, DEFAULT_PRICE_RULES, ToppingGroup, DEFAULT_TOPPINGS, MenuItem, BannerSettings } from "@/lib/menu-items";
 
 import BottomProduct from "./BottomProduct";
 import BottomCart from "./BottomCart";
@@ -143,7 +143,8 @@ const Menu = () => {
   const [randomDraw, setRandomDraw] = useState<RandomDraw | null>(null);
   const [menuLoading, setMenuLoading] = useState(true);
   const [banner, setBanner] = useState<BannerSettings | null>(null);
-  const [menuBg, setMenuBg] = useState<string | null>(null);
+  const [menuBgSettings, setMenuBgSettings] = useState<MenuBgSettings | null>(null);
+  const menuBg = menuBgSettings?.url ?? null;
   const [isFbia, setIsFbia] = useState(false);
   const [giftCouponCode, setGiftCouponCode] = useState<string | null>(null);
 
@@ -160,7 +161,7 @@ const Menu = () => {
 
   useEffect(() => {
     // menuBg no bloquea — se carga aparte para no retrasar el listado
-    getMenuBg().then((url) => setMenuBg(url)).catch(() => {});
+    getMenuBgSettings().then(setMenuBgSettings).catch(() => {});
 
     Promise.all([getMenuItems(), getPriceRules(), getToppings(), getBanner()])
       .then(([items, prices, toppings, bannerData]) => {
@@ -388,7 +389,10 @@ const Menu = () => {
           const imageSrc = getImage(product as Flavor, selectedCategory.id);
           const description = getDesc(product as Flavor, selectedCategory.id);
           const minPrice = getMinPrice(product as Flavor, selectedCategory.id, firestorePrices);
-          const cardBg = firestoreItems.find(i => i.id === product.id)?.bgImageUrl ?? menuBg ?? null;
+          const ownBg = firestoreItems.find(i => i.id === product.id)?.bgImageUrl;
+          const cardBg = ownBg ?? menuBg ?? null;
+          // La tarjeta es cuadrada: solo respeta el punto de encuadre de la plantilla, sin zoom
+          const cardFraming = !ownBg ? menuBgSettings?.framing : null;
 
           return (
             <div
@@ -422,7 +426,7 @@ const Menu = () => {
                 <div style={{ position: "relative", width: 84, height: 84, borderRadius: 12, flexShrink: 0, overflow: "hidden", backgroundColor: T.slate }}>
                   {cardBg && (
                     <Image src={cardBg} alt="" fill quality={70} sizes="84px"
-                      style={{ objectFit: "cover" }}
+                      style={{ objectFit: "cover", objectPosition: cardFraming ? `${cardFraming.x}% ${cardFraming.y}%` : undefined }}
                     />
                   )}
                   <Image
@@ -553,6 +557,8 @@ const Menu = () => {
           toppingGroups={firestoreToppings}
           onAddToCart={handleAddToCart}
           bgImageUrl={firestoreItems.find((i) => i.id === selectedProduct.id)?.bgImageUrl ?? menuBg ?? undefined}
+          bgFraming={firestoreItems.find((i) => i.id === selectedProduct.id)?.bgImageUrl ? null : menuBgSettings?.framing}
+          cupAdjust={menuBgSettings?.cup}
         />
       )}
 
