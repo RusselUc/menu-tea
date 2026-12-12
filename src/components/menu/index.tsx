@@ -3,14 +3,15 @@ import Image from "next/image";
 import logoPink from "@/assets/images/logo-pink.png";
 
 import { categories, Flavor, flavors, priceRules, SizeId, sizes } from "@/data/menu";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { getMenuItems, getPriceRules, getToppings, getBanner, getMenuBgSettings, MenuBgSettings, PriceRules, DEFAULT_PRICE_RULES, ToppingGroup, DEFAULT_TOPPINGS, MenuItem, BannerSettings } from "@/lib/menu-items";
 
 import BottomProduct from "./BottomProduct";
 import BottomCart from "./BottomCart";
 import { Drawer, DrawerContent } from "../ui/drawer";
-import { AlertTriangle, Coffee, Leaf, Droplets, Star, Shuffle, Flame } from "lucide-react";
+import { AlertTriangle, Coffee, Leaf, Droplets, Star, Shuffle, Flame, Search, X } from "lucide-react";
 import { getPrice, getImage, getDesc, getMinPrice } from "./utils";
+import { searchMenu, SearchDoc } from "./search";
 
 /* ─── Design tokens — aligned with loyalty card ────────── */
 const T = {
@@ -147,6 +148,7 @@ const Menu = () => {
   const menuBg = menuBgSettings?.url ?? null;
   const [isFbia, setIsFbia] = useState(false);
   const [giftCouponCode, setGiftCouponCode] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
     setIsFbia(/FBAN|FBAV|FB_IAB/i.test(navigator.userAgent));
@@ -177,11 +179,16 @@ const Menu = () => {
       .finally(() => setMenuLoading(false));
   }, []);
 
-  const activeFlavors = firestoreFlavors ?? flavors;
+  const activeFlavors = (firestoreFlavors ?? flavors) as Flavor[];
   const cartTotal = cartItems.reduce((t, i) => t + i.price * i.quantity, 0);
   const cartItemCount = cartItems.reduce((c, i) => c + i.quantity, 0);
 
-  const handleProductClick = (p: Product) => {
+  const handleProductClick = (p: Product, catId?: string) => {
+    // Desde la búsqueda la bebida puede ser de otra categoría
+    if (catId && catId !== selectedCategory.id) {
+      const cat = categories.find((c) => c.id === catId);
+      if (cat) setSelectedCategory(cat);
+    }
     setSelectedProduct(p);
     setIsProductModalOpen(true);
   };
@@ -199,6 +206,134 @@ const Menu = () => {
   }
 
   const visible = activeFlavors.filter((f) => f.categories.includes(selectedCategory.id));
+
+  // Búsqueda en todo el menú: una entrada por bebida × categoría activa
+  const searchDocs = useMemo<SearchDoc[]>(() =>
+    categories.flatMap((cat) =>
+      activeFlavors
+        .filter((f) => f.categories.includes(cat.id))
+        .map((f) => ({ flavor: f, categoryId: cat.id, categoryName: cat.name, description: getDesc(f, cat.id) ?? "" }))
+    ), [activeFlavors]);
+  const searching = query.trim().length > 0;
+  const results = useMemo(() => (searching ? searchMenu(query, searchDocs) : []), [searching, query, searchDocs]);
+
+  // Tarjeta de producto (lista por categoría y resultados de búsqueda)
+  const renderCard = (product: Flavor, catId: string, idx: number, catLabel?: string) => {
+          const imageSrc = getImage(product as Flavor, catId);
+          const description = getDesc(product as Flavor, catId);
+          const minPrice = getMinPrice(product as Flavor, catId, firestorePrices);
+          const ownBg = firestoreItems.find(i => i.id === product.id)?.bgImageUrl;
+          const cardBg = ownBg ?? menuBg ?? null;
+          // La tarjeta es cuadrada: solo respeta el punto de encuadre de la plantilla, sin zoom
+          const cardFraming = !ownBg ? menuBgSettings?.framing : null;
+
+          return (
+            <div
+              key={`${catId}-${product.id}`}
+              onClick={() => handleProductClick(product, catId)}
+              style={{
+                display: "flex", alignItems: "center", gap: 14,
+                padding: 14,
+                backgroundColor: T.white,
+                borderRadius: 16,
+                border: `1px solid ${T.border}`,
+                boxShadow: "0 1px 3px rgba(0,0,0,0.05)",
+                cursor: "pointer",
+                opacity: 0,
+                animation: "fadeUp 0.38s ease forwards",
+                animationDelay: `${idx * 0.04}s`,
+                transition: "box-shadow 0.2s ease, transform 0.2s ease",
+              }}
+              onMouseEnter={(e) => {
+                const el = e.currentTarget as HTMLDivElement;
+                el.style.boxShadow = "0 4px 16px rgba(0,0,0,0.09)";
+                el.style.transform = "translateY(-1px)";
+              }}
+              onMouseLeave={(e) => {
+                const el = e.currentTarget as HTMLDivElement;
+                el.style.boxShadow = "0 1px 3px rgba(0,0,0,0.05)";
+                el.style.transform = "translateY(0)";
+              }}
+            >
+              {imageSrc ? (
+                <div style={{ position: "relative", width: 84, height: 84, borderRadius: 12, flexShrink: 0, overflow: "hidden", backgroundColor: T.slate }}>
+                  {cardBg && (
+                    <Image src={cardBg} alt="" fill quality={70} sizes="84px"
+                      style={{
+                        objectFit: "cover",
+                        objectPosition: cardFraming ? `${cardFraming.x}% ${cardFraming.y}%` : undefined,
+                        // desenfoque proporcional al tamaño de la tarjeta (84px vs hero de ~360px)
+                        filter: menuBgSettings?.blur ? `blur(${(menuBgSettings.blur * 84) / 360}px)` : undefined,
+                        transform: menuBgSettings?.blur ? "scale(1.08)" : undefined,
+                      }}
+                    />
+                  )}
+                  <Image
+                    src={imageSrc} alt={product.name}
+                    fill quality={80} sizes="84px"
+                    priority={idx < 3}
+                    style={{ objectFit: "contain" }}
+                  />
+                </div>
+              ) : (
+                <Placeholder name={product.name} />
+              )}
+
+              <div style={{ flex: 1, minWidth: 0 }}>
+                {(product as Flavor).popular && (
+                  <span style={{
+                    display: "inline-flex", alignItems: "center", gap: 3,
+                    fontSize: 10, fontWeight: 600, color: T.rose,
+                    backgroundColor: T.roseBg, border: `1px solid ${T.roseBorder}`,
+                    padding: "2px 8px 2px 6px", borderRadius: 100,
+                    marginBottom: 4,
+                  }}>
+                    <Flame size={9} color={T.rose} strokeWidth={2.5} />
+                    Popular
+                  </span>
+                )}
+                {catLabel && (
+                  <span style={{ display: "block", fontSize: 11, fontWeight: 600, color: T.rose, marginBottom: 1 }}>
+                    {catLabel}
+                  </span>
+                )}
+                <h3 style={{
+                  margin: "0 0 3px", fontSize: 15, fontWeight: 600,
+                  color: T.text, letterSpacing: "-0.01em",
+                  whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+                }}>
+                  {product.name}
+                </h3>
+
+                {description && (
+                  <p style={{
+                    margin: "0 0 10px", fontSize: 12, fontWeight: 400,
+                    color: T.muted, lineHeight: 1.5,
+                    display: "-webkit-box",
+                    WebkitLineClamp: 2,
+                    WebkitBoxOrient: "vertical",
+                    overflow: "hidden",
+                  }}>
+                    {description}
+                  </p>
+                )}
+
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                  <span style={{ fontSize: 13, fontWeight: 600, color: T.olive }}>
+                    Desde ${minPrice}
+                  </span>
+                  <span style={{
+                    fontSize: 11, fontWeight: 600,
+                    color: "#FFFFFF", backgroundColor: T.rose,
+                    padding: "5px 13px", borderRadius: 100,
+                  }}>
+                    Ordenar
+                  </span>
+                </div>
+              </div>
+            </div>
+          );
+  };
 
   return (
     <div style={{ minHeight: "100vh", backgroundColor: T.bg, fontFamily: "var(--font-poppins)" }}>
@@ -268,16 +403,53 @@ const Menu = () => {
         backgroundColor: T.white,
         borderBottom: `1px solid ${T.border}`,
       }}>
+        {/* Buscador: busca en todo el menú, sin importar la categoría */}
+        <div style={{ padding: "10px 16px 0" }}>
+          <div style={{ position: "relative" }}>
+            <Search size={16} color={T.mutedLight} strokeWidth={2.2}
+              style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }} />
+            <input
+              type="text" // "search" agrega una X nativa además de la nuestra
+              inputMode="search"
+              enterKeyHint="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Busca: café, fresa, algo frutal…"
+              aria-label="Buscar bebidas"
+              style={{
+                width: "100%", height: 40, boxSizing: "border-box",
+                padding: "0 38px 0 36px", borderRadius: 12,
+                border: `1.5px solid ${searching ? T.roseBorder : T.border}`,
+                background: T.bg, color: T.text, outline: "none",
+                fontSize: 16, // 16px evita el zoom automático de iOS al enfocar
+                fontFamily: "var(--font-poppins)",
+              }}
+            />
+            {searching && (
+              <button
+                onClick={() => setQuery("")}
+                aria-label="Borrar búsqueda"
+                style={{
+                  position: "absolute", right: 6, top: "50%", transform: "translateY(-50%)",
+                  width: 28, height: 28, borderRadius: "50%", border: "none", background: T.slate,
+                  display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer",
+                }}
+              >
+                <X size={14} color={T.muted} />
+              </button>
+            )}
+          </div>
+        </div>
         <div
           className="scrollbar-hide"
           style={{ display: "flex", gap: 6, overflowX: "auto", padding: "10px 16px 12px" }}
         >
           {categories.map((cat) => {
-            const active = selectedCategory.id === cat.id;
+            const active = !searching && selectedCategory.id === cat.id;
             return (
               <button
                 key={cat.id}
-                onClick={() => setSelectedCategory(cat)}
+                onClick={() => { setSelectedCategory(cat); setQuery(""); }}
                 style={{
                   flexShrink: 0,
                   display: "flex", alignItems: "center", gap: 6,
@@ -328,10 +500,14 @@ const Menu = () => {
               margin: 0, fontSize: 22, fontWeight: 700,
               color: T.text, letterSpacing: "-0.025em",
             }}>
-              {categories.find((c) => c.id === selectedCategory.id)?.name}
+              {searching ? "Resultados" : categories.find((c) => c.id === selectedCategory.id)?.name}
             </h2>
             <p style={{ margin: "2px 0 0", fontSize: 12, color: T.muted }}>
-              {menuLoading ? "Cargando..." : `${visible.length} opciones disponibles`}
+              {menuLoading
+                ? "Cargando..."
+                : searching
+                  ? `${results.length} ${results.length === 1 ? "bebida encontrada" : "bebidas encontradas"}`
+                  : `${visible.length} opciones disponibles`}
             </p>
           </div>
           <button
@@ -385,117 +561,33 @@ const Menu = () => {
               </div>
             </div>
           ))
-        ) : visible.map((product, idx) => {
-          const imageSrc = getImage(product as Flavor, selectedCategory.id);
-          const description = getDesc(product as Flavor, selectedCategory.id);
-          const minPrice = getMinPrice(product as Flavor, selectedCategory.id, firestorePrices);
-          const ownBg = firestoreItems.find(i => i.id === product.id)?.bgImageUrl;
-          const cardBg = ownBg ?? menuBg ?? null;
-          // La tarjeta es cuadrada: solo respeta el punto de encuadre de la plantilla, sin zoom
-          const cardFraming = !ownBg ? menuBgSettings?.framing : null;
-
-          return (
-            <div
-              key={product.id}
-              onClick={() => handleProductClick(product)}
-              style={{
-                display: "flex", alignItems: "center", gap: 14,
-                padding: 14,
-                backgroundColor: T.white,
-                borderRadius: 16,
-                border: `1px solid ${T.border}`,
-                boxShadow: "0 1px 3px rgba(0,0,0,0.05)",
-                cursor: "pointer",
-                opacity: 0,
-                animation: "fadeUp 0.38s ease forwards",
-                animationDelay: `${idx * 0.04}s`,
-                transition: "box-shadow 0.2s ease, transform 0.2s ease",
-              }}
-              onMouseEnter={(e) => {
-                const el = e.currentTarget as HTMLDivElement;
-                el.style.boxShadow = "0 4px 16px rgba(0,0,0,0.09)";
-                el.style.transform = "translateY(-1px)";
-              }}
-              onMouseLeave={(e) => {
-                const el = e.currentTarget as HTMLDivElement;
-                el.style.boxShadow = "0 1px 3px rgba(0,0,0,0.05)";
-                el.style.transform = "translateY(0)";
-              }}
-            >
-              {imageSrc ? (
-                <div style={{ position: "relative", width: 84, height: 84, borderRadius: 12, flexShrink: 0, overflow: "hidden", backgroundColor: T.slate }}>
-                  {cardBg && (
-                    <Image src={cardBg} alt="" fill quality={70} sizes="84px"
-                      style={{
-                        objectFit: "cover",
-                        objectPosition: cardFraming ? `${cardFraming.x}% ${cardFraming.y}%` : undefined,
-                        // desenfoque proporcional al tamaño de la tarjeta (84px vs hero de ~360px)
-                        filter: menuBgSettings?.blur ? `blur(${(menuBgSettings.blur * 84) / 360}px)` : undefined,
-                        transform: menuBgSettings?.blur ? "scale(1.08)" : undefined,
-                      }}
-                    />
-                  )}
-                  <Image
-                    src={imageSrc} alt={product.name}
-                    fill quality={80} sizes="84px"
-                    priority={idx < 3}
-                    style={{ objectFit: "contain" }}
-                  />
-                </div>
-              ) : (
-                <Placeholder name={product.name} />
-              )}
-
-              <div style={{ flex: 1, minWidth: 0 }}>
-                {(product as Flavor).popular && (
-                  <span style={{
-                    display: "inline-flex", alignItems: "center", gap: 3,
-                    fontSize: 10, fontWeight: 600, color: T.rose,
-                    backgroundColor: T.roseBg, border: `1px solid ${T.roseBorder}`,
-                    padding: "2px 8px 2px 6px", borderRadius: 100,
-                    marginBottom: 4,
-                  }}>
-                    <Flame size={9} color={T.rose} strokeWidth={2.5} />
-                    Popular
-                  </span>
-                )}
-                <h3 style={{
-                  margin: "0 0 3px", fontSize: 15, fontWeight: 600,
-                  color: T.text, letterSpacing: "-0.01em",
-                  whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
-                }}>
-                  {product.name}
-                </h3>
-
-                {description && (
-                  <p style={{
-                    margin: "0 0 10px", fontSize: 12, fontWeight: 400,
-                    color: T.muted, lineHeight: 1.5,
-                    display: "-webkit-box",
-                    WebkitLineClamp: 2,
-                    WebkitBoxOrient: "vertical",
-                    overflow: "hidden",
-                  }}>
-                    {description}
-                  </p>
-                )}
-
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                  <span style={{ fontSize: 13, fontWeight: 600, color: T.olive }}>
-                    Desde ${minPrice}
-                  </span>
-                  <span style={{
-                    fontSize: 11, fontWeight: 600,
-                    color: "#FFFFFF", backgroundColor: T.rose,
-                    padding: "5px 13px", borderRadius: 100,
-                  }}>
-                    Ordenar
-                  </span>
-                </div>
-              </div>
+        ) : searching ? (
+          results.length > 0 ? (
+            results.map((r, idx) => renderCard(r.flavor, r.categoryId, idx, r.categoryName))
+          ) : (
+            <div style={{
+              padding: "28px 20px", textAlign: "center", backgroundColor: T.white,
+              borderRadius: 16, border: `1px solid ${T.border}`,
+            }}>
+              <p style={{ margin: "0 0 4px", fontSize: 15, fontWeight: 600, color: T.text }}>
+                No encontramos &ldquo;{query.trim()}&rdquo;
+              </p>
+              <p style={{ margin: "0 0 14px", fontSize: 13, color: T.muted, lineHeight: 1.5 }}>
+                Prueba con otra palabra, como café, chocolate o frutal.
+              </p>
+              <button
+                onClick={() => setQuery("")}
+                style={{
+                  padding: "8px 16px", borderRadius: 100, border: `1.5px solid ${T.roseBorder}`,
+                  background: T.roseBg, color: T.rose, fontSize: 12, fontWeight: 600, cursor: "pointer",
+                  fontFamily: "var(--font-poppins)",
+                }}
+              >
+                Ver todo el menú
+              </button>
             </div>
-          );
-        })}
+          )
+        ) : visible.map((product, idx) => renderCard(product, selectedCategory.id, idx))}
       </div>
 
       {/* ── Keyframes ───────────────────────────────── */}
