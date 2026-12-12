@@ -1,5 +1,5 @@
 "use client";
-import { FC, useState } from "react";
+import { FC, useState, useEffect } from "react";
 import Image from "next/image";
 import { CartItem, Category, Product } from ".";
 import { getDesc, getImage, getPrice, getMinPrice } from "./utils";
@@ -56,6 +56,15 @@ const BottomProduct: FC<BottomProductProps> = ({
   const [selectedSize, setSelectedSize] = useState<SizeId>("mediano");
   const [quantity, setQuantity] = useState(1);
   const [selectedToppings, setSelectedToppings] = useState<string[]>([]);
+  const [scrolled, setScrolled] = useState(false);
+
+  // Reset estado al abrir un producto nuevo
+  useEffect(() => {
+    setScrolled(false);
+    setSelectedSize("mediano");
+    setSelectedToppings([]);
+    setQuantity(1);
+  }, [product.id, isOpen]);
 
   const toggleTopping = (t: string) =>
     setSelectedToppings((prev) =>
@@ -111,50 +120,120 @@ const BottomProduct: FC<BottomProductProps> = ({
           .qty-inner-btn:hover { opacity: 0.85; }
         `}</style>
 
-        {/* Hero image — full width, no padding */}
-        <div style={{ position: "relative", width: "100%", height: 300, flexShrink: 0, backgroundColor: T.slate, overflow: "hidden" }}>
-          {/* Background layer — lifestyle photo, fija */}
+        {/* ── Hero ─────────────────────────────────────────── */}
+        <div style={{
+          position: "relative", width: "100%",
+          height: scrolled ? 70 : 360,
+          flexShrink: 0,
+          backgroundColor: T.slate,
+          overflow: "hidden",
+          transition: "height 0.38s cubic-bezier(0.4,0,0.2,1)",
+          borderBottom: `1px solid ${scrolled ? T.border : "transparent"}`,
+        }}>
+
+          {/* Fondo — desaparece al hacer scroll */}
           {bgImageUrl && (
             <Image
               src={bgImageUrl} alt=""
               fill quality={75} sizes="100vw"
-              style={{ objectFit: "cover", display: "block" }}
+              style={{
+                objectFit: "cover", display: "block",
+                opacity: scrolled ? 0 : 1,
+                transition: "opacity 0.25s ease",
+              }}
             />
           )}
-          {/* Product layer — PNG sin fondo, escala con el tamaño */}
+
+          {/* Copa grande — visible en estado expandido */}
           {imageSrc && (
             <Image
               src={imageSrc} alt={product.name}
               fill quality={85} sizes="100vw"
               style={{
                 objectFit: "contain", display: "block",
+                opacity: scrolled ? 0 : 1,
                 transform: `scale(${SIZE_SCALE[selectedSize]})`,
-                transition: "transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1)",
+                transition: "transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.2s ease",
                 transformOrigin: "center 85%",
               }}
             />
           )}
-          {/* Close button */}
+
+          {/* Copa mini — aparece a la izquierda al colapsar */}
+          {imageSrc && (
+            <div style={{
+              position: "absolute",
+              left: 10, top: "50%",
+              transform: "translateY(-50%)",
+              width: 50, height: 50,
+              opacity: scrolled ? 1 : 0,
+              transition: "opacity 0.2s ease 0.1s",
+              pointerEvents: "none",
+            }}>
+              <Image
+                src={imageSrc} alt={product.name}
+                fill quality={70} sizes="50px"
+                style={{ objectFit: "contain" }}
+              />
+            </div>
+          )}
+
+          {/* Nombre + categoría — aparece a la derecha al colapsar */}
+          <div style={{
+            position: "absolute",
+            left: imageSrc ? 70 : 16,
+            right: 52,
+            top: "50%", transform: "translateY(-50%)",
+            opacity: scrolled ? 1 : 0,
+            transition: "opacity 0.2s ease 0.1s",
+            pointerEvents: "none",
+          }}>
+            <span style={{
+              display: "block",
+              fontSize: 10, fontWeight: 600, color: T.rose,
+              fontFamily: "var(--font-poppins)", lineHeight: 1.3,
+            }}>
+              {category.name}
+            </span>
+            <span style={{
+              display: "block",
+              fontSize: 15, fontWeight: 700, color: T.text,
+              fontFamily: "var(--font-poppins)", lineHeight: 1.2,
+              letterSpacing: "-0.02em",
+              whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+            }}>
+              {product.name}
+            </span>
+          </div>
+
+          {/* Botón cerrar */}
           <button
             onClick={onClose}
             style={{
-              position: "absolute", top: 16, right: 16,
+              position: "absolute",
+              top: scrolled ? "50%" : 16, right: 16,
+              transform: scrolled ? "translateY(-50%)" : "none",
+              transition: "top 0.38s cubic-bezier(0.4,0,0.2,1), transform 0.38s cubic-bezier(0.4,0,0.2,1), background 0.2s ease, box-shadow 0.2s ease",
               width: 36, height: 36, borderRadius: "50%",
-              background: "rgba(255,255,255,0.9)",
-              backdropFilter: "blur(8px)",
+              background: scrolled ? T.slate : "rgba(255,255,255,0.9)",
+              backdropFilter: scrolled ? "none" : "blur(8px)",
               border: "none", cursor: "pointer",
               display: "flex", alignItems: "center", justifyContent: "center",
-              boxShadow: "0 2px 8px rgba(0,0,0,0.12)",
+              boxShadow: scrolled ? "none" : "0 2px 8px rgba(0,0,0,0.12)",
+              zIndex: 10,
             }}
           >
             <X size={16} color={T.text} />
           </button>
         </div>
 
-        {/* Scrollable content */}
-        <div style={{ flex: 1, overflowY: "auto", padding: "4px 20px 0", display: "flex", flexDirection: "column", gap: 20 }}>
+        {/* ── Contenido scrollable ──────────────────────────── */}
+        <div
+          style={{ flex: 1, overflowY: "auto", padding: "4px 20px 0", display: "flex", flexDirection: "column", gap: 20 }}
+          onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 50)}
+        >
 
-          {/* Identity block */}
+          {/* Identidad */}
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
             <span style={{
               alignSelf: "flex-start",
@@ -189,7 +268,7 @@ const BottomProduct: FC<BottomProductProps> = ({
             )}
           </div>
 
-          {/* Size */}
+          {/* Tamaño */}
           <div>
             <p style={{ margin: "0 0 10px", fontSize: 11, fontWeight: 700, color: T.mutedLight, fontFamily: "var(--font-poppins)", letterSpacing: "0.08em" }}>
               TAMAÑO
@@ -232,7 +311,6 @@ const BottomProduct: FC<BottomProductProps> = ({
           {/* Toppings */}
           {toppingGroups.some(g => g.items.some(t => t.active && t.name)) && (
             <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-              {/* Section header with note — once for all groups */}
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                 <p style={{ margin: 0, fontSize: 11, fontWeight: 700, color: T.mutedLight, fontFamily: "var(--font-poppins)", letterSpacing: "0.08em" }}>
                   TOPPINGS
@@ -280,7 +358,7 @@ const BottomProduct: FC<BottomProductProps> = ({
             </div>
           )}
 
-          {/* Quantity */}
+          {/* Cantidad */}
           <div style={{ paddingBottom: 8 }}>
             <p style={{ margin: "0 0 12px", fontSize: 11, fontWeight: 700, color: T.mutedLight, fontFamily: "var(--font-poppins)", letterSpacing: "0.08em" }}>
               CANTIDAD
@@ -329,7 +407,7 @@ const BottomProduct: FC<BottomProductProps> = ({
           </div>
         </div>
 
-        {/* Footer CTA */}
+        {/* ── Footer CTA ────────────────────────────────────── */}
         <div style={{ padding: "14px 20px 32px", borderTop: `1px solid ${T.border}`, backgroundColor: T.white }}>
           <button
             className="add-btn"
