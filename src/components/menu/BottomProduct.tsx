@@ -7,7 +7,7 @@ import { Drawer, DrawerContent, DrawerTitle } from "../ui/drawer";
 import { Flavor, SizeId, sizes, priceRules as staticPriceRules } from "@/data/menu";
 import { ToppingGroup, ToppingItem, DEFAULT_TOPPINGS, BgFraming, CupAdjust } from "@/lib/menu-items";
 import ProductHero, { SIZE_SCALE } from "./ProductHero";
-import { Minus, Plus, ShoppingCart, Gift, X } from "lucide-react";
+import { Minus, Plus, ShoppingCart, Gift, X, Shuffle } from "lucide-react";
 
 const BAR_H = 70;
 
@@ -44,6 +44,9 @@ interface BottomProductProps {
   bgBlur?: number;
   /** Toppings pre-seleccionados al abrir (ej. para el flujo "Sorpréndeme"). */
   initialToppings?: string[];
+  /** Si viene, muestra una pastilla "Otra sorpresa" que vuelve a sortear sin
+   *  cerrar el drawer. Solo se usa en el flujo Sorpréndeme. */
+  onReshuffle?: () => void;
 }
 
 const BottomProduct: FC<BottomProductProps> = ({
@@ -59,6 +62,7 @@ const BottomProduct: FC<BottomProductProps> = ({
   cupAdjust,
   bgBlur,
   initialToppings,
+  onReshuffle,
 }) => {
   const [selectedSize, setSelectedSize] = useState<SizeId>("mediano");
   const [quantity, setQuantity] = useState(1);
@@ -128,6 +132,30 @@ const BottomProduct: FC<BottomProductProps> = ({
           .add-btn          { transition: background 0.15s; }
           .qty-inner-btn:hover { opacity: 0.85; }
         `}</style>
+
+        {/* Pastilla "Otra sorpresa" — solo en el flujo Sorpréndeme */}
+        {onReshuffle && (
+          <button
+            onClick={onReshuffle}
+            aria-label="Elegir otra bebida al azar"
+            style={{
+              position: "absolute", top: 17, left: 16, zIndex: 30,
+              height: 36, padding: "0 14px 0 12px", borderRadius: 100,
+              display: "inline-flex", alignItems: "center", gap: 6,
+              background: scrolled ? T.roseBg : "rgba(255,255,255,0.92)",
+              backdropFilter: scrolled ? "none" : "blur(8px)",
+              border: `1.5px solid ${T.roseBorder}`,
+              color: T.rose, fontSize: 12, fontWeight: 600,
+              fontFamily: "var(--font-poppins)",
+              cursor: "pointer",
+              boxShadow: scrolled ? "none" : "0 2px 8px rgba(0,0,0,0.1)",
+              transition: "background 0.2s ease, box-shadow 0.2s ease",
+            }}
+          >
+            <Shuffle size={13} strokeWidth={2.5} />
+            Otra sorpresa
+          </button>
+        )}
 
         {/* Botón cerrar — fijo sobre todo, se adapta al estado */}
         <button

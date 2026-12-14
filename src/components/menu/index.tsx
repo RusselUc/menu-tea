@@ -225,13 +225,14 @@ export default function Menu() {
 
   // Sorpréndeme: elige sabor + categoría + topping al azar y abre el
   // BottomProduct normal con el topping ya marcado, para que el cliente
-  // solo elija tamaño y cantidad.
+  // solo elija tamaño y cantidad. Pasamos el Flavor completo (no un
+  // Product plano) para que el drawer tenga images/description/customPrice.
   const handleSurprise = () => {
     const draw = pickRandom(activeFlavors, categories, firestoreToppings);
     if (!draw) return;
     setSelectedCategory({ id: draw.category.id, name: draw.category.name });
     setSurpriseToppings(draw.topping ? [draw.topping] : []);
-    setSelectedProduct({ id: draw.flavor.id, name: draw.flavor.name, categories: draw.flavor.categories });
+    setSelectedProduct(draw.flavor as unknown as Product);
     setIsProductModalOpen(true);
   };
 
@@ -787,6 +788,7 @@ export default function Menu() {
           cupAdjust={menuBgSettings?.cup}
           bgBlur={menuBgSettings?.blur}
           initialToppings={surpriseToppings}
+          onReshuffle={surpriseToppings !== undefined ? handleSurprise : undefined}
         />
       )}
 
