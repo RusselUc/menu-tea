@@ -208,7 +208,17 @@ export default function MenuPage() {
         bgImageUrl = await uploadMenuImageSupabase(bgImageFile, id, "bg");
       }
       await saveMenuItem({ ...form, id, imageUrls, bgImageUrl });
+      // Las subidas usan upsert sobre la misma ruta; si la nueva imagen reemplazó
+      // a la vieja en la misma extensión, borrar la URL vieja (que apunta al mismo
+      // path físico) borraría también la nueva. Solo borrar cuando el path realmente
+      // ya no se usa.
+      const livePaths = new Set(
+        [...Object.values(imageUrls), bgImageUrl]
+          .filter((u): u is string => !!u)
+          .map((u) => u.split("?")[0])
+      );
       for (const url of urlsToDelete) {
+        if (livePaths.has(url.split("?")[0])) continue;
         await deleteMenuImageSupabase(url);
       }
       await load();
