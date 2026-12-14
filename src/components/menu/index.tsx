@@ -3,7 +3,7 @@ import Image from "next/image";
 import { useState, useEffect, useMemo } from "react";
 
 import logoPink from "@/assets/images/logo-pink.png";
-import { categories, Flavor, flavors, priceRules, SizeId, sizes } from "@/data/menu";
+import { categories, Flavor, flavors } from "@/data/menu";
 import {
   getMenuItems,
   getPriceRules,
@@ -25,7 +25,6 @@ import BottomProduct from "./BottomProduct";
 import BottomCart from "./BottomCart";
 import { getPrice, getImage, getDesc, getMinPrice } from "./utils";
 import { searchMenu, SearchDoc } from "./search";
-import { Drawer, DrawerContent } from "../ui/drawer";
 
 /* ─── Interfaces exportadas (las usan BottomProduct / BottomCart) ── */
 export interface Product {
@@ -158,7 +157,9 @@ export default function Menu() {
   const [firestoreItems, setFirestoreItems] = useState<MenuItem[]>([]);
   const [firestorePrices, setFirestorePrices] = useState<PriceRules>(DEFAULT_PRICE_RULES);
   const [firestoreToppings, setFirestoreToppings] = useState<ToppingGroup[]>(DEFAULT_TOPPINGS);
-  const [randomDraw, setRandomDraw] = useState<RandomDraw | null>(null);
+  // Toppings pre-marcados cuando se abre un producto via "Sorpréndeme".
+  // Se limpian al cerrar el drawer o al tocar una tarjeta normal.
+  const [surpriseToppings, setSurpriseToppings] = useState<string[] | undefined>(undefined);
   const [menuLoading, setMenuLoading] = useState(true);
   const [banner, setBanner] = useState<BannerSettings | null>(null);
   const [menuBgSettings, setMenuBgSettings] = useState<MenuBgSettings | null>(null);
@@ -211,6 +212,7 @@ export default function Menu() {
       const cat = categories.find((c) => c.id === catId);
       if (cat) setSelectedCategory(cat);
     }
+    setSurpriseToppings(undefined); // flujo normal: sin pre-selección
     setSelectedProduct(p);
     setIsProductModalOpen(true);
   };
@@ -221,8 +223,16 @@ export default function Menu() {
     setCartItems((prev) => prev.filter((i) => i.id !== id));
   const handleClearCart = () => setCartItems([]);
 
+  // Sorpréndeme: elige sabor + categoría + topping al azar y abre el
+  // BottomProduct normal con el topping ya marcado, para que el cliente
+  // solo elija tamaño y cantidad.
   const handleSurprise = () => {
-    setRandomDraw(pickRandom(activeFlavors, categories, firestoreToppings));
+    const draw = pickRandom(activeFlavors, categories, firestoreToppings);
+    if (!draw) return;
+    setSelectedCategory({ id: draw.category.id, name: draw.category.name });
+    setSurpriseToppings(draw.topping ? [draw.topping] : []);
+    setSelectedProduct({ id: draw.flavor.id, name: draw.flavor.name, categories: draw.flavor.categories });
+    setIsProductModalOpen(true);
   };
 
   const visible = activeFlavors.filter((f) => f.categories.includes(selectedCategory.id));
@@ -764,7 +774,10 @@ export default function Menu() {
         <BottomProduct
           product={selectedProduct}
           isOpen={isProductModalOpen}
-          onClose={() => setIsProductModalOpen(false)}
+          onClose={() => {
+            setIsProductModalOpen(false);
+            setSurpriseToppings(undefined);
+          }}
           category={selectedCategory}
           priceRules={firestorePrices}
           toppingGroups={firestoreToppings}
@@ -773,6 +786,7 @@ export default function Menu() {
           bgFraming={firestoreItems.find((i) => i.id === selectedProduct.id)?.bgImageUrl ? null : menuBgSettings?.framing}
           cupAdjust={menuBgSettings?.cup}
           bgBlur={menuBgSettings?.blur}
+          initialToppings={surpriseToppings}
         />
       )}
 
@@ -785,15 +799,6 @@ export default function Menu() {
         initialCouponCode={giftCouponCode}
       />
 
-      {randomDraw && (
-        <SurpriseDrawer
-          draw={randomDraw}
-          firestorePrices={firestorePrices}
-          onAdd={(item) => { handleAddToCart(item); setRandomDraw(null); }}
-          onReshuffle={handleSurprise}
-          onClose={() => setRandomDraw(null)}
-        />
-      )}
     </div>
   );
 }
@@ -945,165 +950,3 @@ function HeroSurprise({ onSurprise }: { onSurprise: () => void }) {
   );
 }
 
-/* ─── SurpriseDrawer (copia del menu original) ── */
-function SurpriseDrawer({
-  draw,
-  firestorePrices,
-  onAdd,
-  onReshuffle,
-  onClose,
-}: {
-  draw: RandomDraw;
-  firestorePrices: typeof priceRules;
-  onAdd: (item: Omit<CartItem, "id">) => void;
-  onReshuffle: () => void;
-  onClose: () => void;
-}) {
-  const { flavor, category, topping } = draw;
-  const [selectedSize, setSelectedSize] = useState<SizeId>("mediano");
-
-  const base = getPrice(flavor, selectedSize, category.id, firestorePrices) ?? 0;
-  const imgSrc = getImage(flavor, category.id);
-  const desc = getDesc(flavor, category.id);
-  const sizeLabels: Record<string, string> = {
-    mediano: "Mediano",
-    grande: "Grande",
-    pandi: "Pandi",
-  };
-
-  return (
-    <Drawer open onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DrawerContent style={{ backgroundColor: T.surface, borderTop: `3px solid ${T.rose}` }}>
-        <div style={{ width: 36, height: 3, borderRadius: 2, backgroundColor: T.border, margin: "12px auto 0" }} />
-
-        <div style={{ padding: "18px 20px 36px", display: "flex", flexDirection: "column", gap: 16, overflowY: "auto" }}>
-          <p style={{
-            margin: 0, textAlign: "center", fontSize: 12, fontWeight: 600,
-            color: T.olive, letterSpacing: "0.08em", textTransform: "uppercase",
-          }}>
-            Tu bebida del destino
-          </p>
-
-          <div style={{
-            background: T.surface, borderRadius: 16,
-            border: `1px solid ${T.border}`,
-            boxShadow: "0 2px 12px rgba(0,0,0,0.06)",
-            overflow: "hidden",
-          }}>
-            {imgSrc ? (
-              <>
-                <div style={{ position: "relative", height: 190 }}>
-                  <Image src={imgSrc} alt={flavor.name} fill quality={90}
-                    style={{ objectFit: "cover" }}
-                    sizes="(max-width: 600px) 100vw, 600px"
-                  />
-                  <div style={{
-                    position: "absolute", inset: 0,
-                    background: "linear-gradient(to bottom, transparent 35%, rgba(15,8,4,0.78) 100%)",
-                  }} />
-                  <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, padding: "10px 14px 14px" }}>
-                    <div style={{ display: "flex", gap: 5, marginBottom: 6, flexWrap: "wrap" }}>
-                      <span style={{
-                        fontSize: 10, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase",
-                        color: "#FFF", background: "rgba(205,87,106,0.7)", backdropFilter: "blur(4px)",
-                        padding: "3px 9px", borderRadius: 100,
-                      }}>{category.name}</span>
-                      {topping && (
-                        <span style={{
-                          fontSize: 10, fontWeight: 600, color: "#FFF",
-                          background: "rgba(121,135,76,0.7)", backdropFilter: "blur(4px)",
-                          padding: "3px 9px", borderRadius: 100,
-                        }}>{topping}</span>
-                      )}
-                    </div>
-                    <p style={{
-                      margin: 0, fontSize: 22, fontWeight: 700, color: "#FFF",
-                      letterSpacing: "-0.025em", lineHeight: 1.15,
-                      textShadow: "0 1px 8px rgba(0,0,0,0.4)",
-                    }}>{flavor.name}</p>
-                  </div>
-                </div>
-                {desc && (
-                  <div style={{ padding: "10px 14px 12px" }}>
-                    <p style={{ margin: 0, fontSize: 12, color: T.muted, lineHeight: 1.5 }}>{desc}</p>
-                  </div>
-                )}
-              </>
-            ) : (
-              <div style={{ padding: "14px 16px" }}>
-                <p style={{ margin: "0 0 8px", fontSize: 20, fontWeight: 700, color: T.text, letterSpacing: "-0.02em" }}>{flavor.name}</p>
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: desc ? 10 : 0 }}>
-                  <span style={{ fontSize: 10, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase", color: "#FFF", background: T.rose, padding: "3px 9px", borderRadius: 100 }}>{category.name}</span>
-                  {topping && (
-                    <span style={{ fontSize: 10, fontWeight: 600, color: T.olive, background: T.oliveBg, padding: "3px 9px", borderRadius: 100 }}>{topping}</span>
-                  )}
-                </div>
-                {desc && <p style={{ margin: 0, fontSize: 12, color: T.muted, lineHeight: 1.5 }}>{desc}</p>}
-              </div>
-            )}
-          </div>
-
-          <div>
-            <p style={{ margin: "0 0 10px", fontSize: 11, fontWeight: 600, color: T.muted, letterSpacing: "0.1em", textTransform: "uppercase" }}>
-              Elige tu tamaño
-            </p>
-            <div style={{ display: "flex", gap: 8 }}>
-              {sizes.map((s) => {
-                const sizePrice = getPrice(flavor, s.id as SizeId, category.id, firestorePrices) ?? 0;
-                const active = selectedSize === s.id;
-                return (
-                  <button key={s.id} onClick={() => setSelectedSize(s.id as SizeId)} style={{
-                    flex: 1, padding: "10px 6px", borderRadius: 12,
-                    border: active ? `2px solid ${T.rose}` : `1.5px solid ${T.border}`,
-                    background: active ? T.roseBg : T.surface,
-                    cursor: "pointer", fontFamily: "var(--font-poppins)",
-                    display: "flex", flexDirection: "column", alignItems: "center", gap: 3,
-                  }}>
-                    <span style={{ fontSize: 11, fontWeight: 600, color: active ? T.rose : T.muted }}>
-                      {sizeLabels[s.id]}
-                    </span>
-                    <span style={{ fontSize: 14, fontWeight: 700, color: active ? T.rose : T.text }}>
-                      ${sizePrice}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
-            <button
-              onClick={() => onAdd({
-                productId: flavor.id, name: flavor.name, flavor: flavor.name,
-                size: selectedSize, category: category.name,
-                toppings: topping ? [topping] : [], price: base, quantity: 1,
-              })}
-              style={{
-                height: 52, borderRadius: 14, border: "none",
-                background: T.rose, color: "#FFF",
-                fontSize: 14, fontWeight: 600, cursor: "pointer",
-                fontFamily: "var(--font-poppins)",
-                boxShadow: "0 2px 12px rgba(205,87,106,0.25)",
-              }}
-            >
-              Agregar al carrito · ${base.toFixed(2)}
-            </button>
-            <button
-              onClick={onReshuffle}
-              style={{
-                height: 44, borderRadius: 12,
-                border: `1.5px solid ${T.roseBorder}`,
-                background: T.roseBg, color: T.rose,
-                fontSize: 13, fontWeight: 600, cursor: "pointer",
-                fontFamily: "var(--font-poppins)",
-              }}
-            >
-              <Shuffle size={13} color={T.rose} strokeWidth={2.5} style={{ marginRight: 5 }} />
-              Otra opción
-            </button>
-          </div>
-        </div>
-      </DrawerContent>
-    </Drawer>
-  );
-}

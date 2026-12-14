@@ -42,6 +42,8 @@ interface BottomProductProps {
   bgFraming?: BgFraming | null;
   cupAdjust?: CupAdjust;
   bgBlur?: number;
+  /** Toppings pre-seleccionados al abrir (ej. para el flujo "Sorpréndeme"). */
+  initialToppings?: string[];
 }
 
 const BottomProduct: FC<BottomProductProps> = ({
@@ -56,6 +58,7 @@ const BottomProduct: FC<BottomProductProps> = ({
   bgFraming,
   cupAdjust,
   bgBlur,
+  initialToppings,
 }) => {
   const [selectedSize, setSelectedSize] = useState<SizeId>("mediano");
   const [quantity, setQuantity] = useState(1);
@@ -63,13 +66,14 @@ const BottomProduct: FC<BottomProductProps> = ({
   const [scrolled, setScrolled] = useState(false);
   const heroRef = useRef<HTMLDivElement>(null);
 
-  // Reset estado al abrir un producto nuevo
+  // Reset estado al abrir un producto nuevo. Si vienen initialToppings
+  // (p. ej. del "Sorpréndeme") los dejamos marcados desde el inicio.
   useEffect(() => {
     setScrolled(false);
     setSelectedSize("mediano");
-    setSelectedToppings([]);
+    setSelectedToppings(initialToppings ?? []);
     setQuantity(1);
-  }, [product.id, isOpen]);
+  }, [product.id, isOpen, initialToppings]);
 
   const toggleTopping = (t: string) =>
     setSelectedToppings((prev) =>
