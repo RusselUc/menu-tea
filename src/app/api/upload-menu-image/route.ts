@@ -41,5 +41,7 @@ export async function POST(req: NextRequest) {
   }
 
   const { data } = supabaseAdmin.storage.from("menu").getPublicUrl(path);
-  return NextResponse.json({ url: data.publicUrl });
+  // Cache-buster: la ruta en Supabase es la misma entre uploads (upsert),
+  // así que sin esto Cloudflare y el navegador siguen sirviendo la imagen vieja.
+  return NextResponse.json({ url: `${data.publicUrl}?v=${Date.now()}` });
 }
