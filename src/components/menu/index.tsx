@@ -1,38 +1,33 @@
 "use client";
 import Image from "next/image";
-import logoPink from "@/assets/images/logo-pink.png";
-
-import { categories, Flavor, flavors, priceRules, SizeId, sizes } from "@/data/menu";
 import { useState, useEffect, useMemo } from "react";
-import { getMenuItems, getPriceRules, getToppings, getBanner, getMenuBgSettings, MenuBgSettings, PriceRules, DEFAULT_PRICE_RULES, ToppingGroup, DEFAULT_TOPPINGS, MenuItem, BannerSettings } from "@/lib/menu-items";
+
+import logoPink from "@/assets/images/logo-pink.png";
+import { categories, Flavor, flavors, priceRules, SizeId, sizes } from "@/data/menu";
+import {
+  getMenuItems,
+  getPriceRules,
+  getToppings,
+  getBanner,
+  getMenuBgSettings,
+  MenuBgSettings,
+  PriceRules,
+  DEFAULT_PRICE_RULES,
+  ToppingGroup,
+  DEFAULT_TOPPINGS,
+  MenuItem,
+  BannerSettings,
+} from "@/lib/menu-items";
+import { getActivePromoCoupon, Coupon } from "@/lib/coupons";
+import { getTopSellers } from "@/lib/orders";
 
 import BottomProduct from "./BottomProduct";
 import BottomCart from "./BottomCart";
-import { Drawer, DrawerContent } from "../ui/drawer";
-import { AlertTriangle, Coffee, Leaf, Droplets, Star, Shuffle, Flame, Search, X } from "lucide-react";
 import { getPrice, getImage, getDesc, getMinPrice } from "./utils";
 import { searchMenu, SearchDoc } from "./search";
+import { Drawer, DrawerContent } from "../ui/drawer";
 
-/* ─── Design tokens — aligned with loyalty card ────────── */
-const T = {
-  bg:          "#F8FAFC",
-  white:       "#FFFFFF",
-  border:      "#E2E8F0",
-  text:        "#0F172A",
-  secondary:   "#334155",
-  muted:       "#64748B",
-  mutedLight:  "#94A3B8",
-  slate:       "#F1F5F9",
-  rose:        "#CD576A",
-  roseBg:      "#FFF1F2",
-  roseBorder:  "#FECDD3",
-  roseDeep:    "#B8465A",
-  olive:       "#79874C",
-  oliveBg:     "rgba(121,135,76,0.08)",
-  oliveBorder: "rgba(121,135,76,0.2)",
-};
-
-/* ─── Interfaces ───────────────────────────────────────── */
+/* ─── Interfaces exportadas (las usan BottomProduct / BottomCart) ── */
 export interface Product {
   id: string;
   name: string;
@@ -56,12 +51,31 @@ export interface Category {
   name: string;
 }
 
-/* ─── Helpers ──────────────────────────────────────────── */
-// getPrice/getImage/getDesc/getMinPrice viven en ./utils (no aca) para que
-// BottomProduct.tsx las importe sin crear un ciclo con este barrel.
+// Re-export de utilidades para que BottomProduct siga importando del barrel
 export { getPrice, getImage, getDesc, getMinPrice } from "./utils";
+import { AlertTriangle, Coffee, Leaf, Droplets, Star, Flame, Search, Shuffle, Sparkles, X, ArrowRight, Tag } from "lucide-react";
 
-/* ─── Category icon map ────────────────────────────────── */
+/* ─── Tokens (mismos que el menu original) ────── */
+const T = {
+  bg:          "#F8FAFC",
+  surface:     "#FFFFFF",
+  warm:        "#F1F5F9",   // fondo de imagenes dentro de tarjeta (slate)
+  border:      "#E2E8F0",
+  borderSoft:  "#EDF1F5",
+  text:        "#0F172A",
+  secondary:   "#334155",
+  muted:       "#64748B",
+  mutedLight:  "#94A3B8",
+  rose:        "#CD576A",
+  roseBg:      "#FFF1F2",
+  roseBorder:  "#FECDD3",
+  roseDeep:    "#B8465A",
+  olive:       "#79874C",
+  oliveBg:     "rgba(121,135,76,0.08)",
+  oliveBorder: "rgba(121,135,76,0.2)",
+};
+
+/* ─── Iconos por categoria (lucide) ─── */
 const CATEGORY_ICONS: Record<string, React.ComponentType<{ size?: number; color?: string; strokeWidth?: number }>> = {
   frappe:       Coffee,
   tea:          Leaf,
@@ -69,16 +83,16 @@ const CATEGORY_ICONS: Record<string, React.ComponentType<{ size?: number; color?
   specialty:    Star,
 };
 
-/* ─── Placeholder ──────────────────────────────────────── */
+/* ─── Placeholder ──────────────────────────────── */
 const Placeholder = ({ name }: { name: string }) => (
   <div style={{
-    width: 84, height: 84, borderRadius: 14, flexShrink: 0,
+    width: 110, height: 110, borderRadius: 16, flexShrink: 0,
     backgroundColor: T.roseBg,
     border: `1px solid ${T.roseBorder}`,
     display: "flex", alignItems: "center", justifyContent: "center",
   }}>
     <span style={{
-      fontSize: 26, fontWeight: 700,
+      fontSize: 34, fontWeight: 700,
       color: T.rose, opacity: 0.55,
       fontFamily: "var(--font-poppins)",
     }}>
@@ -87,13 +101,12 @@ const Placeholder = ({ name }: { name: string }) => (
   </div>
 );
 
-/* ─── Random drink ─────────────────────────────────────── */
+/* ─── Random drink helpers (misma logica que el menu original) ────────────── */
 interface RandomDraw {
   flavor: Flavor;
   category: { id: string; name: string };
   topping: string;
 }
-
 function pickRandom(
   activeFlavors: Flavor[],
   activeCategories: typeof categories,
@@ -110,11 +123,9 @@ function pickRandom(
   return { flavor, category: cat, topping };
 }
 
-/* ─── Firestore → Flavor ───────────────────────────────── */
+/* ─── MenuItem → Flavor ────────────────────────── */
 function menuItemToFlavor(item: MenuItem): Flavor {
   const staticFlavor = flavors.find((f) => f.id === item.id);
-  // Only fall back to static images if imageUrls was never set in Firestore (undefined).
-  // An empty {} means the user intentionally removed all images — respect that.
   const images = item.imageUrls !== undefined
     ? item.imageUrls
     : (staticFlavor?.images ?? {});
@@ -130,8 +141,14 @@ function menuItemToFlavor(item: MenuItem): Flavor {
   } as Flavor;
 }
 
-/* ─── Menu ─────────────────────────────────────────────── */
-const Menu = () => {
+/* ─── Formato de fecha (hero cupon) ─────────── */
+function formatCouponEnd(ts: number): string {
+  const d = new Date(ts);
+  return d.toLocaleDateString("es-MX", { day: "numeric", month: "short" });
+}
+
+/* ─── Menu ──────────────────────────────────── */
+export default function Menu() {
   const [selectedCategory, setSelectedCategory] = useState<Category>({ id: "frappe", name: "Frappe" });
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
@@ -145,24 +162,25 @@ const Menu = () => {
   const [menuLoading, setMenuLoading] = useState(true);
   const [banner, setBanner] = useState<BannerSettings | null>(null);
   const [menuBgSettings, setMenuBgSettings] = useState<MenuBgSettings | null>(null);
-  const menuBg = menuBgSettings?.url ?? null;
   const [isFbia, setIsFbia] = useState(false);
   const [giftCouponCode, setGiftCouponCode] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [promoCoupon, setPromoCoupon] = useState<Coupon | null>(null);
+  const [topSellers, setTopSellers] = useState<{ name: string; count: number }[]>([]);
+  const menuBg = menuBgSettings?.url ?? null;
 
   useEffect(() => {
     setIsFbia(/FBAN|FBAV|FB_IAB/i.test(navigator.userAgent));
   }, []);
 
-  // Llega desde el link de gift card (/regalo/[code] -> "Usar mi regalo ahora")
-  // para que el cupon quede precargado en el carrito.
   useEffect(() => {
+    // Viene desde el link de gift card (/regalo/[code] -> "Usar mi regalo ahora")
+    // para precargar el cupon en el carrito.
     const cupon = new URLSearchParams(window.location.search).get("cupon");
     if (cupon) setGiftCouponCode(cupon);
   }, []);
 
   useEffect(() => {
-    // menuBg no bloquea — se carga aparte para no retrasar el listado
     getMenuBgSettings().then(setMenuBgSettings).catch(() => {});
 
     Promise.all([getMenuItems(), getPriceRules(), getToppings(), getBanner()])
@@ -177,6 +195,11 @@ const Menu = () => {
       })
       .catch(() => {})
       .finally(() => setMenuLoading(false));
+
+    // Promo + top sellers no bloquean el menu. Si no hay ordenes aun o la
+    // consulta falla, la fila "Más pedidos" simplemente no se renderiza.
+    getActivePromoCoupon().then(setPromoCoupon).catch(() => {});
+    getTopSellers(30, 5).then(setTopSellers).catch(() => {});
   }, []);
 
   const activeFlavors = (firestoreFlavors ?? flavors) as Flavor[];
@@ -184,7 +207,6 @@ const Menu = () => {
   const cartItemCount = cartItems.reduce((c, i) => c + i.quantity, 0);
 
   const handleProductClick = (p: Product, catId?: string) => {
-    // Desde la búsqueda la bebida puede ser de otra categoría
     if (catId && catId !== selectedCategory.id) {
       const cat = categories.find((c) => c.id === catId);
       if (cat) setSelectedCategory(cat);
@@ -195,19 +217,16 @@ const Menu = () => {
 
   const handleAddToCart = (item: Omit<CartItem, "id">) =>
     setCartItems((prev) => [...prev, { ...item, id: Date.now().toString() }]);
-
   const handleRemoveFromCart = (id: string) =>
     setCartItems((prev) => prev.filter((i) => i.id !== id));
-
   const handleClearCart = () => setCartItems([]);
 
-  function handleSurprise() {
-    setRandomDraw(pickRandom(activeFlavors as Flavor[], categories, firestoreToppings));
-  }
+  const handleSurprise = () => {
+    setRandomDraw(pickRandom(activeFlavors, categories, firestoreToppings));
+  };
 
   const visible = activeFlavors.filter((f) => f.categories.includes(selectedCategory.id));
 
-  // Búsqueda en todo el menú: una entrada por bebida × categoría activa
   const searchDocs = useMemo<SearchDoc[]>(() =>
     categories.flatMap((cat) =>
       activeFlavors
@@ -217,163 +236,181 @@ const Menu = () => {
   const searching = query.trim().length > 0;
   const results = useMemo(() => (searching ? searchMenu(query, searchDocs) : []), [searching, query, searchDocs]);
 
-  // Tarjeta de producto (lista por categoría y resultados de búsqueda)
+  // Para "Más pedidos": ubicar el flavor por su nombre (los counts guardan solo el name)
+  const topSellerFlavors = useMemo(() => {
+    return topSellers
+      .map(({ name }) => {
+        const flavor = activeFlavors.find((f) => f.name === name);
+        if (!flavor) return null;
+        const catId = flavor.categories[0];
+        const cat = categories.find((c) => c.id === catId);
+        if (!cat) return null;
+        return { flavor, catId: cat.id, catName: cat.name };
+      })
+      .filter(Boolean) as { flavor: Flavor; catId: string; catName: string }[];
+  }, [topSellers, activeFlavors]);
+
+  const showHero = !searching;
+
+  /* ─── Tarjeta horizontal de producto ─── */
   const renderCard = (product: Flavor, catId: string, idx: number, catLabel?: string) => {
-          const imageSrc = getImage(product as Flavor, catId);
-          const description = getDesc(product as Flavor, catId);
-          const minPrice = getMinPrice(product as Flavor, catId, firestorePrices);
-          const ownBg = firestoreItems.find(i => i.id === product.id)?.bgImageUrl;
-          const cardBg = ownBg ?? menuBg ?? null;
-          // La tarjeta es cuadrada: solo respeta el punto de encuadre de la plantilla, sin zoom
-          const cardFraming = !ownBg ? menuBgSettings?.framing : null;
+    const imageSrc = getImage(product, catId);
+    const description = getDesc(product, catId);
+    const minPrice = getMinPrice(product, catId, firestorePrices);
+    const ownBg = firestoreItems.find((i) => i.id === product.id)?.bgImageUrl;
+    const cardBg = ownBg ?? menuBg ?? null;
+    const cardFraming = !ownBg ? menuBgSettings?.framing : null;
 
-          return (
-            <div
-              key={`${catId}-${product.id}`}
-              onClick={() => handleProductClick(product, catId)}
-              style={{
-                display: "flex", alignItems: "center", gap: 14,
-                padding: 14,
-                backgroundColor: T.white,
-                borderRadius: 16,
-                border: `1px solid ${T.border}`,
-                boxShadow: "0 1px 3px rgba(0,0,0,0.05)",
-                cursor: "pointer",
-                opacity: 0,
-                animation: "fadeUp 0.38s ease forwards",
-                animationDelay: `${idx * 0.04}s`,
-                transition: "box-shadow 0.2s ease, transform 0.2s ease",
-              }}
-              onMouseEnter={(e) => {
-                const el = e.currentTarget as HTMLDivElement;
-                el.style.boxShadow = "0 4px 16px rgba(0,0,0,0.09)";
-                el.style.transform = "translateY(-1px)";
-              }}
-              onMouseLeave={(e) => {
-                const el = e.currentTarget as HTMLDivElement;
-                el.style.boxShadow = "0 1px 3px rgba(0,0,0,0.05)";
-                el.style.transform = "translateY(0)";
-              }}
-            >
-              {imageSrc ? (
-                <div style={{ position: "relative", width: 84, height: 84, borderRadius: 12, flexShrink: 0, overflow: "hidden", backgroundColor: T.slate }}>
-                  {cardBg && (
-                    <Image src={cardBg} alt="" fill quality={70} sizes="84px"
-                      style={{
-                        objectFit: "cover",
-                        objectPosition: cardFraming ? `${cardFraming.x}% ${cardFraming.y}%` : undefined,
-                        // desenfoque proporcional al tamaño de la tarjeta (84px vs hero de ~360px)
-                        filter: menuBgSettings?.blur ? `blur(${(menuBgSettings.blur * 84) / 360}px)` : undefined,
-                        transform: menuBgSettings?.blur ? "scale(1.08)" : undefined,
-                      }}
-                    />
-                  )}
-                  <Image
-                    src={imageSrc} alt={product.name}
-                    fill quality={80} sizes="84px"
-                    priority={idx < 3}
-                    style={{ objectFit: "contain" }}
-                  />
-                </div>
-              ) : (
-                <Placeholder name={product.name} />
-              )}
+    return (
+      <div
+        key={`${catId}-${product.id}`}
+        onClick={() => handleProductClick(product, catId)}
+        style={{
+          display: "flex", alignItems: "stretch", gap: 0,
+          backgroundColor: T.surface,
+          borderRadius: 20,
+          border: `1px solid ${T.borderSoft}`,
+          boxShadow: "0 1px 2px rgba(0,0,0,0.04)",
+          cursor: "pointer",
+          overflow: "hidden",
+          opacity: 0,
+          animation: "fadeUp 0.38s ease forwards",
+          animationDelay: `${idx * 0.04}s`,
+          transition: "box-shadow 0.2s ease, transform 0.2s ease",
+        }}
+        onMouseEnter={(e) => {
+          const el = e.currentTarget as HTMLDivElement;
+          el.style.boxShadow = "0 6px 20px rgba(0,0,0,0.08)";
+          el.style.transform = "translateY(-1px)";
+        }}
+        onMouseLeave={(e) => {
+          const el = e.currentTarget as HTMLDivElement;
+          el.style.boxShadow = "0 1px 2px rgba(0,0,0,0.04)";
+          el.style.transform = "translateY(0)";
+        }}
+      >
+        {imageSrc ? (
+          <div style={{
+            position: "relative", width: 128, flexShrink: 0,
+            backgroundColor: T.warm,
+          }}>
+            {cardBg && (
+              <Image src={cardBg} alt="" fill quality={70} sizes="128px"
+                style={{
+                  objectFit: "cover",
+                  objectPosition: cardFraming ? `${cardFraming.x}% ${cardFraming.y}%` : undefined,
+                  filter: menuBgSettings?.blur ? `blur(${(menuBgSettings.blur * 128) / 360}px)` : undefined,
+                  transform: menuBgSettings?.blur ? "scale(1.08)" : undefined,
+                }}
+              />
+            )}
+            <Image
+              src={imageSrc} alt={product.name}
+              fill quality={80} sizes="128px"
+              priority={idx < 3}
+              style={{ objectFit: "contain", padding: 10 }}
+            />
+          </div>
+        ) : (
+          <div style={{
+            width: 128, flexShrink: 0, backgroundColor: T.warm,
+            display: "flex", alignItems: "center", justifyContent: "center",
+          }}>
+            <Placeholder name={product.name} />
+          </div>
+        )}
 
-              <div style={{ flex: 1, minWidth: 0 }}>
-                {(product as Flavor).popular && (
-                  <span style={{
-                    display: "inline-flex", alignItems: "center", gap: 3,
-                    fontSize: 10, fontWeight: 600, color: T.rose,
-                    backgroundColor: T.roseBg, border: `1px solid ${T.roseBorder}`,
-                    padding: "2px 8px 2px 6px", borderRadius: 100,
-                    marginBottom: 4,
-                  }}>
-                    <Flame size={9} color={T.rose} strokeWidth={2.5} />
-                    Popular
-                  </span>
-                )}
-                {catLabel && (
-                  <span style={{ display: "block", fontSize: 11, fontWeight: 600, color: T.rose, marginBottom: 1 }}>
-                    {catLabel}
-                  </span>
-                )}
-                <h3 style={{
-                  margin: "0 0 3px", fontSize: 15, fontWeight: 600,
-                  color: T.text, letterSpacing: "-0.01em",
-                  whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+        <div style={{ flex: 1, minWidth: 0, padding: "14px 16px 14px 16px", display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
+          <div>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginBottom: 4 }}>
+              {product.popular && (
+                <span style={{
+                  display: "inline-flex", alignItems: "center", gap: 3,
+                  fontSize: 10, fontWeight: 600, color: T.rose,
+                  backgroundColor: T.roseBg, border: `1px solid ${T.roseBorder}`,
+                  padding: "2px 7px 2px 5px", borderRadius: 100,
                 }}>
-                  {product.name}
-                </h3>
-
-                {description && (
-                  <p style={{
-                    margin: "0 0 10px", fontSize: 12, fontWeight: 400,
-                    color: T.muted, lineHeight: 1.5,
-                    display: "-webkit-box",
-                    WebkitLineClamp: 2,
-                    WebkitBoxOrient: "vertical",
-                    overflow: "hidden",
-                  }}>
-                    {description}
-                  </p>
-                )}
-
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                  <span style={{ fontSize: 13, fontWeight: 600, color: T.olive }}>
-                    Desde ${minPrice}
-                  </span>
-                  <span style={{
-                    fontSize: 11, fontWeight: 600,
-                    color: "#FFFFFF", backgroundColor: T.rose,
-                    padding: "5px 13px", borderRadius: 100,
-                  }}>
-                    Ordenar
-                  </span>
-                </div>
-              </div>
+                  <Flame size={9} color={T.rose} strokeWidth={2.5} />
+                  Popular
+                </span>
+              )}
+              {catLabel && (
+                <span style={{ fontSize: 10, fontWeight: 600, color: T.olive, textTransform: "uppercase", letterSpacing: "0.05em" }}>
+                  {catLabel}
+                </span>
+              )}
             </div>
-          );
+            <h3 style={{
+              margin: "0 0 4px", fontSize: 16, fontWeight: 700,
+              color: T.text, letterSpacing: "-0.015em", lineHeight: 1.2,
+              whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+            }}>
+              {product.name}
+            </h3>
+            {description && (
+              <p style={{
+                margin: 0, fontSize: 12, fontWeight: 400,
+                color: T.muted, lineHeight: 1.45,
+                display: "-webkit-box",
+                WebkitLineClamp: 2,
+                WebkitBoxOrient: "vertical",
+                overflow: "hidden",
+              }}>
+                {description}
+              </p>
+            )}
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 10 }}>
+            <div style={{ display: "flex", flexDirection: "column" }}>
+              <span style={{ fontSize: 10, color: T.mutedLight, textTransform: "uppercase", letterSpacing: "0.06em" }}>Desde</span>
+              <span style={{ fontSize: 16, fontWeight: 700, color: T.text, letterSpacing: "-0.015em" }}>
+                ${minPrice}
+              </span>
+            </div>
+            <span style={{
+              display: "inline-flex", alignItems: "center", gap: 4,
+              fontSize: 12, fontWeight: 600,
+              color: "#FFFFFF", backgroundColor: T.rose,
+              padding: "8px 14px", borderRadius: 100,
+              boxShadow: "0 2px 8px rgba(205,87,106,0.25)",
+            }}>
+              Ordenar <ArrowRight size={12} strokeWidth={2.5} />
+            </span>
+          </div>
+        </div>
+      </div>
+    );
   };
 
   return (
     <div style={{ minHeight: "100vh", backgroundColor: T.bg, fontFamily: "var(--font-poppins)" }}>
 
-      {/* ── Facebook in-app browser warning ────────── */}
+      {/* ── FB in-app warning (igual que original) ─────── */}
       {isFbia && (
         <div style={{
           backgroundColor: T.roseBg,
           borderBottom: `1px solid ${T.roseBorder}`,
           padding: "11px 18px",
-          display: "flex",
-          alignItems: "flex-start",
-          gap: 10,
+          display: "flex", alignItems: "flex-start", gap: 10,
         }}>
           <AlertTriangle size={18} color={T.rose} style={{ flexShrink: 0, marginTop: 1 }} />
           <div>
-            <p style={{
-              margin: 0,
-              fontSize: 13, fontWeight: 700,
-              color: T.rose,
-              fontFamily: "var(--font-poppins)",
-            }}>
+            <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: T.rose }}>
               Abre en tu navegador para hacer tu pedido
             </p>
-            <p style={{
-              margin: "2px 0 0",
-              fontSize: 12, color: T.secondary,
-              fontFamily: "var(--font-poppins)",
-            }}>
+            <p style={{ margin: "2px 0 0", fontSize: 12, color: T.secondary }}>
               Toca <strong>···</strong> y elige &quot;Abrir en navegador externo&quot;
             </p>
           </div>
         </div>
       )}
 
-      {/* ── Header ─────────────────────────────────── */}
+      {/* ── Header sticky ─────────────────────── */}
       <header style={{
         position: "sticky", top: 0, zIndex: 40,
-        backgroundColor: T.white,
-        borderBottom: `1px solid ${T.border}`,
+        backgroundColor: T.bg,
+        borderBottom: `1px solid ${T.borderSoft}`,
       }}>
         <div style={{
           padding: "0 20px", height: 58,
@@ -383,8 +420,8 @@ const Menu = () => {
           <div style={{
             height: 28, padding: "0 10px",
             borderRadius: 100,
-            backgroundColor: T.roseBg,
-            border: `1px solid ${T.roseBorder}`,
+            backgroundColor: T.surface,
+            border: `1px solid ${T.border}`,
             display: "flex", alignItems: "center", gap: 5,
           }}>
             <svg width="11" height="11" viewBox="0 0 24 24" fill={T.rose}>
@@ -397,73 +434,90 @@ const Menu = () => {
         </div>
       </header>
 
-      {/* ── Category tabs ───────────────────────────── */}
-      <div style={{
-        position: "sticky", top: 58, zIndex: 30,
-        backgroundColor: T.white,
-        borderBottom: `1px solid ${T.border}`,
-      }}>
-        {/* Buscador: busca en todo el menú, sin importar la categoría */}
-        <div style={{ padding: "10px 16px 0" }}>
-          <div style={{ position: "relative" }}>
-            <Search size={16} color={T.mutedLight} strokeWidth={2.2}
-              style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }} />
-            <input
-              type="text" // "search" agrega una X nativa además de la nuestra
-              inputMode="search"
-              enterKeyHint="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Busca: café, fresa, algo frutal…"
-              aria-label="Buscar bebidas"
+      {/* ── Saludo + buscador ─────────────────── */}
+      <div style={{ padding: "22px 20px 10px" }}>
+        <h1 style={{
+          margin: 0, fontSize: 26, fontWeight: 700,
+          color: T.text, letterSpacing: "-0.03em", lineHeight: 1.15,
+        }}>
+          ¿Qué se te antoja <span style={{ color: T.rose }}>hoy</span>?
+        </h1>
+        <p style={{ margin: "4px 0 16px", fontSize: 13, color: T.muted }}>
+          Elige una categoría o busca por sabor
+        </p>
+        <div style={{ position: "relative" }}>
+          <Search size={16} color={T.mutedLight} strokeWidth={2.2}
+            style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }} />
+          <input
+            type="text"
+            inputMode="search"
+            enterKeyHint="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Busca café, fresa, algo frutal…"
+            aria-label="Buscar bebidas"
+            style={{
+              width: "100%", height: 48, boxSizing: "border-box",
+              padding: "0 42px 0 40px", borderRadius: 100,
+              border: `1.5px solid ${searching ? T.roseBorder : T.border}`,
+              background: T.surface, color: T.text, outline: "none",
+              fontSize: 16,
+              fontFamily: "var(--font-poppins)",
+              boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
+            }}
+          />
+          {searching && (
+            <button
+              onClick={() => setQuery("")}
+              aria-label="Borrar búsqueda"
               style={{
-                width: "100%", height: 40, boxSizing: "border-box",
-                padding: "0 38px 0 36px", borderRadius: 12,
-                border: `1.5px solid ${searching ? T.roseBorder : T.border}`,
-                background: T.bg, color: T.text, outline: "none",
-                fontSize: 16, // 16px evita el zoom automático de iOS al enfocar
-                fontFamily: "var(--font-poppins)",
+                position: "absolute", right: 8, top: "50%", transform: "translateY(-50%)",
+                width: 32, height: 32, borderRadius: "50%", border: "none",
+                background: T.warm,
+                display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer",
               }}
-            />
-            {searching && (
-              <button
-                onClick={() => setQuery("")}
-                aria-label="Borrar búsqueda"
-                style={{
-                  position: "absolute", right: 6, top: "50%", transform: "translateY(-50%)",
-                  width: 28, height: 28, borderRadius: "50%", border: "none", background: T.slate,
-                  display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer",
-                }}
-              >
-                <X size={14} color={T.muted} />
-              </button>
-            )}
-          </div>
+            >
+              <X size={14} color={T.muted} />
+            </button>
+          )}
         </div>
+      </div>
+
+      {/* ── Categorias circulares ─────────────── */}
+      <div style={{ padding: "8px 0 4px" }}>
         <div
           className="scrollbar-hide"
-          style={{ display: "flex", gap: 6, overflowX: "auto", padding: "10px 16px 12px" }}
+          style={{ display: "flex", gap: 14, overflowX: "auto", padding: "4px 20px 10px" }}
         >
           {categories.map((cat) => {
             const active = !searching && selectedCategory.id === cat.id;
+            const Icon = CATEGORY_ICONS[cat.id];
             return (
               <button
                 key={cat.id}
                 onClick={() => { setSelectedCategory(cat); setQuery(""); }}
                 style={{
                   flexShrink: 0,
-                  display: "flex", alignItems: "center", gap: 6,
-                  padding: "7px 14px", borderRadius: 100,
-                  border: active ? `1.5px solid ${T.rose}` : `1.5px solid ${T.border}`,
-                  background: active ? T.rose : T.white,
-                  color: active ? "#FFF" : T.muted,
-                  cursor: "pointer",
-                  transition: "all 0.18s ease",
-                  fontFamily: "var(--font-poppins)",
+                  display: "flex", flexDirection: "column", alignItems: "center", gap: 6,
+                  padding: 0, border: "none", background: "none",
+                  cursor: "pointer", fontFamily: "var(--font-poppins)",
                 }}
               >
-                {(() => { const Icon = CATEGORY_ICONS[cat.id]; return Icon ? <Icon size={13} color={active ? "#FFF" : T.muted} strokeWidth={2} /> : null; })()}
-                <span style={{ fontSize: 12, fontWeight: active ? 600 : 400, whiteSpace: "nowrap" }}>
+                <div style={{
+                  width: 64, height: 64, borderRadius: "50%",
+                  background: active ? T.rose : T.surface,
+                  border: active ? `2px solid ${T.rose}` : `2px solid ${T.border}`,
+                  boxShadow: active ? "0 4px 14px rgba(205,87,106,0.28)" : "0 1px 3px rgba(0,0,0,0.05)",
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                  transition: "all 0.2s ease",
+                }}>
+                  {Icon && <Icon size={24} color={active ? "#FFFFFF" : T.rose} strokeWidth={2} />}
+                </div>
+                <span style={{
+                  fontSize: 11, fontWeight: active ? 700 : 500,
+                  color: active ? T.rose : T.muted, letterSpacing: "-0.01em",
+                  whiteSpace: "nowrap",
+                }}>
                   {cat.name}
                 </span>
               </button>
@@ -472,28 +526,104 @@ const Menu = () => {
         </div>
       </div>
 
-      {/* ── Banner informativo ──────────────────────── */}
-      {banner?.enabled && banner.message && (
-        <div style={{
-          margin: "14px 16px 0",
-          padding: "11px 14px", borderRadius: 12,
-          backgroundColor: T.roseBg,
-          border: `1px solid ${T.roseBorder}`,
-          display: "flex", alignItems: "flex-start", gap: 9,
-        }}>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
-            style={{ color: T.rose, flexShrink: 0, marginTop: 1 }}>
-            <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="1.8" />
-            <path d="M12 8v4m0 4h.01" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-          </svg>
-          <p style={{ margin: 0, fontSize: 13, color: T.rose, fontWeight: 500, lineHeight: 1.5 }}>
-            {banner.message}
-          </p>
+      {/* ── Hero inteligente (cupón > banner > sorpréndeme) ── */}
+      {showHero && (
+        <div style={{ padding: "6px 16px 0" }}>
+          {promoCoupon ? (
+            <HeroCoupon coupon={promoCoupon} />
+          ) : banner?.enabled && banner.message ? (
+            <HeroBanner message={banner.message} />
+          ) : (
+            <HeroSurprise onSurprise={handleSurprise} />
+          )}
         </div>
       )}
 
-      {/* ── Section heading ─────────────────────────── */}
-      <div style={{ padding: "18px 20px 8px" }}>
+      {/* ── Más pedidos ──────────────────────── */}
+      {showHero && topSellerFlavors.length > 0 && (
+        <div style={{ padding: "22px 0 4px" }}>
+          <div style={{ padding: "0 20px", display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 12 }}>
+            <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: T.text, letterSpacing: "-0.02em", display: "inline-flex", alignItems: "center", gap: 6 }}>
+              Más pedidos
+              <Flame size={16} color={T.rose} strokeWidth={2.4} fill={T.rose} />
+            </h2>
+            <span style={{ fontSize: 11, color: T.muted }}>Últimos 30 días</span>
+          </div>
+          <div
+            className="scrollbar-hide"
+            style={{ display: "flex", gap: 12, overflowX: "auto", padding: "0 20px 6px" }}
+          >
+            {topSellerFlavors.map(({ flavor, catId, catName }, idx) => {
+              const img = getImage(flavor, catId);
+              const minPrice = getMinPrice(flavor, catId, firestorePrices);
+              const ownBg = firestoreItems.find((i) => i.id === flavor.id)?.bgImageUrl;
+              const cardBg = ownBg ?? menuBg ?? null;
+              const cardFraming = !ownBg ? menuBgSettings?.framing : null;
+              return (
+                <button
+                  key={`top-${flavor.id}`}
+                  onClick={() => handleProductClick(flavor, catId)}
+                  style={{
+                    flexShrink: 0, width: 150,
+                    display: "flex", flexDirection: "column",
+                    background: T.surface,
+                    border: `1px solid ${T.borderSoft}`,
+                    borderRadius: 16,
+                    overflow: "hidden",
+                    cursor: "pointer",
+                    boxShadow: "0 1px 2px rgba(0,0,0,0.04)",
+                    textAlign: "left", fontFamily: "var(--font-poppins)", padding: 0,
+                  }}
+                >
+                  <div style={{ position: "relative", width: "100%", height: 112, background: T.warm }}>
+                    {cardBg && (
+                      <Image src={cardBg} alt="" fill quality={70} sizes="150px"
+                        style={{
+                          objectFit: "cover",
+                          objectPosition: cardFraming ? `${cardFraming.x}% ${cardFraming.y}%` : undefined,
+                          filter: menuBgSettings?.blur ? `blur(${(menuBgSettings.blur * 150) / 360}px)` : undefined,
+                          transform: menuBgSettings?.blur ? "scale(1.08)" : undefined,
+                        }} />
+                    )}
+                    {img && (
+                      <Image src={img} alt={flavor.name} fill quality={80} sizes="150px"
+                        style={{ objectFit: "contain", padding: 8 }}
+                      />
+                    )}
+                    <span style={{
+                      position: "absolute", top: 8, left: 8,
+                      fontSize: 9, fontWeight: 700,
+                      color: "#FFF", background: T.rose,
+                      padding: "3px 8px", borderRadius: 100,
+                      boxShadow: "0 2px 6px rgba(205,87,106,0.35)",
+                    }}>
+                      #{idx + 1}
+                    </span>
+                  </div>
+                  <div style={{ padding: "10px 12px 12px" }}>
+                    <span style={{ fontSize: 9, fontWeight: 600, color: T.olive, textTransform: "uppercase", letterSpacing: "0.05em" }}>
+                      {catName}
+                    </span>
+                    <p style={{
+                      margin: "2px 0 4px", fontSize: 13, fontWeight: 700,
+                      color: T.text, letterSpacing: "-0.01em",
+                      whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+                    }}>
+                      {flavor.name}
+                    </p>
+                    <span style={{ fontSize: 12, fontWeight: 600, color: T.text }}>
+                      Desde ${minPrice}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ── Section heading ───────────────────── */}
+      <div style={{ padding: "22px 20px 10px" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <div>
             <h2 style={{
@@ -510,26 +640,10 @@ const Menu = () => {
                   : `${visible.length} opciones disponibles`}
             </p>
           </div>
-          <button
-            onClick={handleSurprise}
-            style={{
-              display: "flex", alignItems: "center", gap: 5,
-              padding: "6px 13px", borderRadius: 100,
-              border: `1.5px solid ${T.roseBorder}`,
-              background: T.roseBg,
-              color: T.rose, cursor: "pointer",
-              fontSize: 11, fontWeight: 600,
-              fontFamily: "var(--font-poppins)",
-              transition: "background 0.15s",
-            }}
-          >
-            <Shuffle size={12} color={T.rose} strokeWidth={2.5} />
-            Sorpréndeme
-          </button>
         </div>
       </div>
 
-      {/* ── Product list ────────────────────────────── */}
+      {/* ── Lista de productos ────────────────── */}
       <div style={{
         padding: "4px 16px",
         paddingBottom: cartItemCount > 0 ? 108 : 48,
@@ -538,22 +652,23 @@ const Menu = () => {
         {menuLoading ? (
           Array.from({ length: 4 }).map((_, i) => (
             <div key={i} style={{
-              display: "flex", alignItems: "center", gap: 14,
-              padding: 14, backgroundColor: T.white,
-              borderRadius: 16, border: `1px solid ${T.border}`,
-              boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
+              display: "flex", alignItems: "stretch", gap: 0,
+              backgroundColor: T.surface,
+              borderRadius: 20,
+              border: `1px solid ${T.borderSoft}`,
+              overflow: "hidden",
             }}>
               <div style={{
-                width: 84, height: 84, borderRadius: 12, flexShrink: 0,
-                background: `linear-gradient(90deg, ${T.slate} 25%, #e8edf2 50%, ${T.slate} 75%)`,
+                width: 128, height: 128, flexShrink: 0,
+                background: `linear-gradient(90deg, ${T.warm} 25%, #e8edf2 50%, ${T.warm} 75%)`,
                 backgroundSize: "200% 100%",
                 animation: "shimmer 1.4s infinite",
               }} />
-              <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 8 }}>
+              <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 8, padding: "16px 16px" }}>
                 {[["55%", 0], ["80%", 0.1], ["35%", 0.2]].map(([w, d], j) => (
                   <div key={j} style={{
                     height: j === 0 ? 14 : 11, borderRadius: 6, width: w as string,
-                    background: `linear-gradient(90deg, ${T.slate} 25%, #e8edf2 50%, ${T.slate} 75%)`,
+                    background: `linear-gradient(90deg, ${T.warm} 25%, #e8edf2 50%, ${T.warm} 75%)`,
                     backgroundSize: "200% 100%",
                     animation: `shimmer 1.4s ${i * 0.1 + (d as number)}s infinite`,
                   }} />
@@ -566,8 +681,8 @@ const Menu = () => {
             results.map((r, idx) => renderCard(r.flavor, r.categoryId, idx, r.categoryName))
           ) : (
             <div style={{
-              padding: "28px 20px", textAlign: "center", backgroundColor: T.white,
-              borderRadius: 16, border: `1px solid ${T.border}`,
+              padding: "28px 20px", textAlign: "center", backgroundColor: T.surface,
+              borderRadius: 16, border: `1px solid ${T.borderSoft}`,
             }}>
               <p style={{ margin: "0 0 4px", fontSize: 15, fontWeight: 600, color: T.text }}>
                 No encontramos &ldquo;{query.trim()}&rdquo;
@@ -590,7 +705,7 @@ const Menu = () => {
         ) : visible.map((product, idx) => renderCard(product, selectedCategory.id, idx))}
       </div>
 
-      {/* ── Keyframes ───────────────────────────────── */}
+      {/* ── Keyframes ─────────────────────────── */}
       <style>{`
         @keyframes shimmer {
           0%   { background-position: 200% 0; }
@@ -606,15 +721,15 @@ const Menu = () => {
         }
       `}</style>
 
-      {/* ── Cart bar ────────────────────────────────── */}
+      {/* ── Barra del carrito ─────────────────── */}
       {cartItemCount > 0 && (
         <div style={{
           position: "fixed", bottom: 0, left: 0, right: 0,
           zIndex: 50,
           padding: "10px 16px 24px",
           background: T.bg,
-          borderTop: `1px solid ${T.border}`,
-          boxShadow: "0 -2px 20px rgba(0,0,0,0.07)",
+          borderTop: `1px solid ${T.borderSoft}`,
+          boxShadow: "0 -2px 20px rgba(0,0,0,0.08)",
           animation: "fadeUp 0.28s ease",
         }}>
           <button
@@ -644,7 +759,7 @@ const Menu = () => {
         </div>
       )}
 
-      {/* ── Modals ──────────────────────────────────── */}
+      {/* ── Modals ────────────────────────────── */}
       {selectedProduct && (
         <BottomProduct
           product={selectedProduct}
@@ -681,9 +796,156 @@ const Menu = () => {
       )}
     </div>
   );
-};
+}
 
-/* ─── SurpriseDrawer ───────────────────────────────────── */
+/* ─── Hero: cupón ────────────────────────────── */
+function HeroCoupon({ coupon }: { coupon: Coupon }) {
+  const tagline =
+    coupon.discountType === "percentage"
+      ? `${coupon.discountValue}% de descuento`
+      : coupon.discountType === "fixed"
+        ? `$${coupon.discountValue} de descuento`
+        : `${coupon.maxFreeItems ?? 1} bebida${(coupon.maxFreeItems ?? 1) > 1 ? "s" : ""} gratis`;
+  return (
+    <div style={{
+      position: "relative",
+      borderRadius: 20,
+      padding: "20px 22px",
+      background: `linear-gradient(135deg, ${T.rose} 0%, ${T.roseDeep} 100%)`,
+      color: "#FFF",
+      boxShadow: "0 8px 24px rgba(205,87,106,0.28)",
+      overflow: "hidden",
+    }}>
+      <div style={{
+        position: "absolute", top: -30, right: -30, width: 140, height: 140,
+        borderRadius: "50%", background: "rgba(255,255,255,0.12)",
+      }} />
+      <div style={{
+        position: "absolute", bottom: -40, right: 40, width: 90, height: 90,
+        borderRadius: "50%", background: "rgba(255,255,255,0.08)",
+      }} />
+      <div style={{ position: "relative", zIndex: 1 }}>
+        <div style={{
+          display: "inline-flex", alignItems: "center", gap: 5,
+          fontSize: 10, fontWeight: 700,
+          padding: "4px 10px", borderRadius: 100,
+          background: "rgba(255,255,255,0.22)", color: "#FFF",
+          letterSpacing: "0.08em", textTransform: "uppercase",
+          marginBottom: 10,
+        }}>
+          <Tag size={10} strokeWidth={2.5} />
+          Promo activa
+        </div>
+        <p style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em", lineHeight: 1.2 }}>
+          {tagline}
+        </p>
+        <p style={{ margin: "4px 0 12px", fontSize: 12, opacity: 0.9 }}>
+          Vigente hasta el {formatCouponEnd(coupon.endDate)}
+        </p>
+        <div style={{
+          display: "inline-flex", alignItems: "center", gap: 10,
+          padding: "10px 16px", borderRadius: 12,
+          background: "rgba(255,255,255,0.95)",
+          boxShadow: "0 2px 10px rgba(0,0,0,0.12)",
+        }}>
+          <span style={{ fontSize: 10, fontWeight: 600, color: T.rose, letterSpacing: "0.1em" }}>CÓDIGO</span>
+          <span style={{
+            fontSize: 17, fontWeight: 800, color: T.text,
+            letterSpacing: "0.1em", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+          }}>
+            {coupon.code}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ─── Hero: banner informativo ───────────────── */
+function HeroBanner({ message }: { message: string }) {
+  return (
+    <div style={{
+      borderRadius: 20,
+      padding: "18px 20px",
+      background: T.surface,
+      border: `1px solid ${T.borderSoft}`,
+      boxShadow: "0 2px 10px rgba(0,0,0,0.04)",
+      display: "flex", gap: 14, alignItems: "flex-start",
+    }}>
+      <div style={{
+        width: 40, height: 40, borderRadius: 12,
+        background: T.oliveBg,
+        border: `1px solid ${T.oliveBorder}`,
+        display: "flex", alignItems: "center", justifyContent: "center",
+        flexShrink: 0,
+      }}>
+        <Sparkles size={18} color={T.olive} strokeWidth={2.2} />
+      </div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <p style={{ margin: "0 0 2px", fontSize: 11, fontWeight: 700, color: T.olive, letterSpacing: "0.06em", textTransform: "uppercase" }}>
+          Aviso
+        </p>
+        <p style={{ margin: 0, fontSize: 14, color: T.text, lineHeight: 1.45 }}>
+          {message}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/* ─── Hero: sorpréndeme ──────────────────────── */
+function HeroSurprise({ onSurprise }: { onSurprise: () => void }) {
+  return (
+    <button
+      onClick={onSurprise}
+      style={{
+        width: "100%",
+        borderRadius: 20,
+        padding: "22px",
+        background: `linear-gradient(135deg, ${T.warm} 0%, #E8EEF5 100%)`,
+        border: `1px solid ${T.border}`,
+        cursor: "pointer",
+        fontFamily: "var(--font-poppins)",
+        textAlign: "left",
+        display: "flex", alignItems: "center", gap: 16,
+        boxShadow: "0 2px 10px rgba(0,0,0,0.05)",
+        transition: "transform 0.18s ease, box-shadow 0.18s ease",
+      }}
+      onMouseEnter={(e) => {
+        e.currentTarget.style.transform = "translateY(-1px)";
+        e.currentTarget.style.boxShadow = "0 6px 18px rgba(0,0,0,0.1)";
+      }}
+      onMouseLeave={(e) => {
+        e.currentTarget.style.transform = "translateY(0)";
+        e.currentTarget.style.boxShadow = "0 2px 10px rgba(0,0,0,0.05)";
+      }}
+    >
+      <div style={{
+        width: 56, height: 56, borderRadius: "50%",
+        background: T.rose,
+        boxShadow: "0 4px 14px rgba(205,87,106,0.35)",
+        display: "flex", alignItems: "center", justifyContent: "center",
+        flexShrink: 0,
+      }}>
+        <Shuffle size={22} color="#FFF" strokeWidth={2.4} />
+      </div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <p style={{ margin: "0 0 2px", fontSize: 11, fontWeight: 700, color: T.rose, letterSpacing: "0.08em", textTransform: "uppercase" }}>
+          ¿No te decides?
+        </p>
+        <p style={{ margin: "0 0 2px", fontSize: 18, fontWeight: 700, color: T.text, letterSpacing: "-0.02em", lineHeight: 1.15 }}>
+          Déjanos sorprenderte
+        </p>
+        <p style={{ margin: 0, fontSize: 12, color: T.muted, lineHeight: 1.4 }}>
+          Una bebida al azar con topping gratis
+        </p>
+      </div>
+      <ArrowRight size={20} color={T.rose} strokeWidth={2.4} style={{ flexShrink: 0 }} />
+    </button>
+  );
+}
+
+/* ─── SurpriseDrawer (copia del menu original) ── */
 function SurpriseDrawer({
   draw,
   firestorePrices,
@@ -701,8 +963,6 @@ function SurpriseDrawer({
   const [selectedSize, setSelectedSize] = useState<SizeId>("mediano");
 
   const base = getPrice(flavor, selectedSize, category.id, firestorePrices) ?? 0;
-  const price = base;
-
   const imgSrc = getImage(flavor, category.id);
   const desc = getDesc(flavor, category.id);
   const sizeLabels: Record<string, string> = {
@@ -713,11 +973,10 @@ function SurpriseDrawer({
 
   return (
     <Drawer open onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DrawerContent style={{ backgroundColor: T.white, borderTop: `3px solid ${T.rose}` }}>
+      <DrawerContent style={{ backgroundColor: T.surface, borderTop: `3px solid ${T.rose}` }}>
         <div style={{ width: 36, height: 3, borderRadius: 2, backgroundColor: T.border, margin: "12px auto 0" }} />
 
         <div style={{ padding: "18px 20px 36px", display: "flex", flexDirection: "column", gap: 16, overflowY: "auto" }}>
-
           <p style={{
             margin: 0, textAlign: "center", fontSize: 12, fontWeight: 600,
             color: T.olive, letterSpacing: "0.08em", textTransform: "uppercase",
@@ -725,9 +984,8 @@ function SurpriseDrawer({
             Tu bebida del destino
           </p>
 
-          {/* Product card */}
           <div style={{
-            background: T.white, borderRadius: 16,
+            background: T.surface, borderRadius: 16,
             border: `1px solid ${T.border}`,
             boxShadow: "0 2px 12px rgba(0,0,0,0.06)",
             overflow: "hidden",
@@ -748,13 +1006,13 @@ function SurpriseDrawer({
                       <span style={{
                         fontSize: 10, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase",
                         color: "#FFF", background: "rgba(205,87,106,0.7)", backdropFilter: "blur(4px)",
-                        padding: "3px 9px", borderRadius: 100, fontFamily: "var(--font-poppins)",
+                        padding: "3px 9px", borderRadius: 100,
                       }}>{category.name}</span>
                       {topping && (
                         <span style={{
                           fontSize: 10, fontWeight: 600, color: "#FFF",
                           background: "rgba(121,135,76,0.7)", backdropFilter: "blur(4px)",
-                          padding: "3px 9px", borderRadius: 100, fontFamily: "var(--font-poppins)",
+                          padding: "3px 9px", borderRadius: 100,
                         }}>{topping}</span>
                       )}
                     </div>
@@ -762,31 +1020,29 @@ function SurpriseDrawer({
                       margin: 0, fontSize: 22, fontWeight: 700, color: "#FFF",
                       letterSpacing: "-0.025em", lineHeight: 1.15,
                       textShadow: "0 1px 8px rgba(0,0,0,0.4)",
-                      fontFamily: "var(--font-poppins)",
                     }}>{flavor.name}</p>
                   </div>
                 </div>
                 {desc && (
                   <div style={{ padding: "10px 14px 12px" }}>
-                    <p style={{ margin: 0, fontSize: 12, color: T.muted, lineHeight: 1.5, fontFamily: "var(--font-poppins)" }}>{desc}</p>
+                    <p style={{ margin: 0, fontSize: 12, color: T.muted, lineHeight: 1.5 }}>{desc}</p>
                   </div>
                 )}
               </>
             ) : (
               <div style={{ padding: "14px 16px" }}>
-                <p style={{ margin: "0 0 8px", fontSize: 20, fontWeight: 700, color: T.text, letterSpacing: "-0.02em", fontFamily: "var(--font-poppins)" }}>{flavor.name}</p>
+                <p style={{ margin: "0 0 8px", fontSize: 20, fontWeight: 700, color: T.text, letterSpacing: "-0.02em" }}>{flavor.name}</p>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: desc ? 10 : 0 }}>
-                  <span style={{ fontSize: 10, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase", color: "#FFF", background: T.rose, padding: "3px 9px", borderRadius: 100, fontFamily: "var(--font-poppins)" }}>{category.name}</span>
+                  <span style={{ fontSize: 10, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase", color: "#FFF", background: T.rose, padding: "3px 9px", borderRadius: 100 }}>{category.name}</span>
                   {topping && (
-                    <span style={{ fontSize: 10, fontWeight: 600, color: T.olive, background: T.oliveBg, padding: "3px 9px", borderRadius: 100, fontFamily: "var(--font-poppins)" }}>{topping}</span>
+                    <span style={{ fontSize: 10, fontWeight: 600, color: T.olive, background: T.oliveBg, padding: "3px 9px", borderRadius: 100 }}>{topping}</span>
                   )}
                 </div>
-                {desc && <p style={{ margin: 0, fontSize: 12, color: T.muted, lineHeight: 1.5, fontFamily: "var(--font-poppins)" }}>{desc}</p>}
+                {desc && <p style={{ margin: 0, fontSize: 12, color: T.muted, lineHeight: 1.5 }}>{desc}</p>}
               </div>
             )}
           </div>
 
-          {/* Size selector */}
           <div>
             <p style={{ margin: "0 0 10px", fontSize: 11, fontWeight: 600, color: T.muted, letterSpacing: "0.1em", textTransform: "uppercase" }}>
               Elige tu tamaño
@@ -799,10 +1055,9 @@ function SurpriseDrawer({
                   <button key={s.id} onClick={() => setSelectedSize(s.id as SizeId)} style={{
                     flex: 1, padding: "10px 6px", borderRadius: 12,
                     border: active ? `2px solid ${T.rose}` : `1.5px solid ${T.border}`,
-                    background: active ? T.roseBg : T.white,
+                    background: active ? T.roseBg : T.surface,
                     cursor: "pointer", fontFamily: "var(--font-poppins)",
                     display: "flex", flexDirection: "column", alignItems: "center", gap: 3,
-                    transition: "all 0.15s ease",
                   }}>
                     <span style={{ fontSize: 11, fontWeight: 600, color: active ? T.rose : T.muted }}>
                       {sizeLabels[s.id]}
@@ -816,13 +1071,12 @@ function SurpriseDrawer({
             </div>
           </div>
 
-          {/* Actions */}
           <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
             <button
               onClick={() => onAdd({
                 productId: flavor.id, name: flavor.name, flavor: flavor.name,
                 size: selectedSize, category: category.name,
-                toppings: topping ? [topping] : [], price, quantity: 1,
+                toppings: topping ? [topping] : [], price: base, quantity: 1,
               })}
               style={{
                 height: 52, borderRadius: 14, border: "none",
@@ -830,10 +1084,9 @@ function SurpriseDrawer({
                 fontSize: 14, fontWeight: 600, cursor: "pointer",
                 fontFamily: "var(--font-poppins)",
                 boxShadow: "0 2px 12px rgba(205,87,106,0.25)",
-                transition: "background 0.15s",
               }}
             >
-              Agregar al carrito · ${price.toFixed(2)}
+              Agregar al carrito · ${base.toFixed(2)}
             </button>
             <button
               onClick={onReshuffle}
@@ -843,7 +1096,6 @@ function SurpriseDrawer({
                 background: T.roseBg, color: T.rose,
                 fontSize: 13, fontWeight: 600, cursor: "pointer",
                 fontFamily: "var(--font-poppins)",
-                transition: "background 0.15s",
               }}
             >
               <Shuffle size={13} color={T.rose} strokeWidth={2.5} style={{ marginRight: 5 }} />
@@ -855,5 +1107,3 @@ function SurpriseDrawer({
     </Drawer>
   );
 }
-
-export default Menu;
