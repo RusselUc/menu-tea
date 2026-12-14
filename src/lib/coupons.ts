@@ -71,6 +71,24 @@ export async function getCoupons(): Promise<Coupon[]> {
   return snap.docs.map((d) => d.data() as Coupon);
 }
 
+// Cupon destacable en el hero del menu publico: el primero activo con fecha
+// vigente y usos disponibles. Se lee de la lista completa (no filtramos en
+// Firestore porque son pocos docs y asi evitamos exigir indices compuestos
+// nuevos). No consume uso — solo se usa para pintar la promo.
+export async function getActivePromoCoupon(): Promise<Coupon | null> {
+  const coupons = await getCoupons();
+  const now = Date.now();
+  return (
+    coupons.find(
+      (c) =>
+        c.active &&
+        now >= c.startDate &&
+        now <= c.endDate &&
+        c.usesCount < c.maxUses,
+    ) ?? null
+  );
+}
+
 export async function createCoupon(data: {
   code: string;
   discountType: DiscountType;

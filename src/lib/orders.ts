@@ -127,6 +127,32 @@ export function subscribeToCommandaOrders(callback: (orders: Order[]) => void): 
   });
 }
 
+// Bebidas mas pedidas en los ultimos N dias — para la fila "Más pedidos"
+// del menu publico. Cuenta cada unidad (quantity), agrupa por nombre de
+// flavor y regresa los top N. Soporta ordenes formato nuevo (items[]) y
+// legacy (flavor/quantity en el doc).
+export async function getTopSellers(days = 30, topN = 5): Promise<{ name: string; count: number }[]> {
+  const from = new Date();
+  from.setDate(from.getDate() - days);
+  const orders = await getOrders(from, undefined, 500);
+  const counts = new Map<string, number>();
+  for (const o of orders) {
+    if (o.status === "cancelled") continue;
+    if (o.items && o.items.length) {
+      for (const it of o.items) {
+        if (!it.flavor) continue;
+        counts.set(it.flavor, (counts.get(it.flavor) ?? 0) + (it.quantity ?? 1));
+      }
+    } else if (o.flavor) {
+      counts.set(o.flavor, (counts.get(o.flavor) ?? 0) + (o.quantity ?? 1));
+    }
+  }
+  return [...counts.entries()]
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, topN);
+}
+
 export async function saveFullOrder(order: {
   items: OrderItem[];
   total: number;
